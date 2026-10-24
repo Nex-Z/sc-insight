@@ -14,6 +14,7 @@ export default function ModelHighlights({model,onChange}){
   <div className="md-section-title"><h2>高光时刻</h2><a href={`#detail/${model.id}/content/highlight`}>筛选、收藏与批量清理</a><label className="highlight-toggle"><input type="checkbox" checked={!!data?.enabled} disabled={!data||busy} onChange={e=>save(e.target.checked)}/>高光录制</label></div>
   {data&&<details className="highlight-configuration"><summary>录制规则与触发条件</summary><p className="footnote">开关与选项即时生效；数值修改后点击对应的保存按钮。</p><HighlightSettings model={model} data={data} busy={busy} save={save} draft={draft} setDraft={setDraft}/></details>}
   {data&&<div className="highlight-status"><span className="md-badge">{data.enabled?data.state.status:'已关闭'}</span>{data.enabled&&data.state.error&&<span role="alert">{data.state.error}</span>}</div>}
+  {data?.triggers?.filter(t=>['pending','starting','failed'].includes(t.status)).map(t=><p className="highlight-explainer" role="status" key={t.id}>{t.reasons.map(r=>r.text).join(' · ')} · {t.status==='failed'?'启动失败，已停止重试':t.status==='starting'?'正在启动录制':'等待重试'} · 已尝试 {t.attempts}/5 次{t.error?' · '+t.error:''}</p>)}
   {error&&<p className="error-banner" role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
   {deleting&&<DeleteMediaDialog item={{...deleting,kind:'highlight',name:model.name}} onClose={()=>setDeleting(null)} onDeleted={result=>{setData(d=>({...d,items:d.items.filter(h=>h.id!==deleting.id)}));setSelected(null);setDeleting(null);setNotice(result.warning||'高光已删除');setVersion(v=>v+1);onChange?.();}}/>}

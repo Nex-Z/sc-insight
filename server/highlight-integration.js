@@ -22,7 +22,7 @@ try{
  assert.equal((await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true})})).status,200);
  assert.equal((await (await fetch(endpoint)).json()).config.prebufferSeconds,0);
  for(const choice of ['plainTipRecord','menuTipRecord']){
-  const config={viewerRecord:false,tipRecord:false,goalRecord:false,[choice]:true,plainTipMinimum:200,menuTipMinimum:300};
+  const config={viewerRecord:false,tipRecord:false,goalRecord:false,[choice]:true,plainTipMinimum:200,menuTipMinimum:300,menuDurationSeconds:240,goalDurationSeconds:720};
   assert.equal((await fetch(endpoint,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:true,config})})).status,200);
   const saved=(await (await fetch(endpoint)).json()).config;assert.equal(saved[choice],true);assert.equal(saved.plainTipMinimum,200);assert.equal(saved.menuTipMinimum,300);
  }

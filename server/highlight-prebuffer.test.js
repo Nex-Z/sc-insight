@@ -25,9 +25,11 @@ test('clip windows respect per-model prebuffer, available media and previous arc
 
 test('zero mode monitors without media, starts only on a trigger and reuses an active recording',async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'sc-prebuffer-'));
- let launches=0,trigger=false;
+ let launches=0,trigger=false,queued=false,claimed=false;
  const now=Date.now();
  t.mock.method(pool,'query',async sql=>{
+  if(sql.startsWith('INSERT INTO highlight_triggers')){queued=true;return {rows:[]};}
+  if(sql.startsWith('UPDATE highlight_triggers SET attempts')){if(queued&&!claimed){claimed=true;return {rows:[{id:'1',reasons:[{kind:'goalComplete',cycle:1,at:now,text:'fixture'}]}]};}return {rows:[]};}
   if(sql.includes('FROM goal_signals'))return {rows:trigger?[{id:'1',payload:{kind:'goalComplete',cycle:1,at:now,text:'fixture'}}]:[]};
   if(sql.startsWith('INSERT INTO highlights'))return {rows:[{id:'fixture'}]};
   return {rows:[]};

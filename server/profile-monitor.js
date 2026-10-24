@@ -1,4 +1,4 @@
-import {pool} from './db.js';
+import {pool,lockPool} from './db.js';
 import {createPublicInfo} from './public-info.js';
 import {profileSnapshot} from './insight-logic.js';
 const info=createPublicInfo();let timer,inflight,stopped=true,lock;
@@ -23,5 +23,5 @@ export function syncProfiles(){
   }
  })().catch(e=>console.error('资料变化采集:',e.message)).finally(()=>{inflight=null;});return inflight;
 }
-export async function startProfileMonitor(){lock=await pool.connect();if(!(await lock.query('SELECT pg_try_advisory_lock(73190515) AS locked')).rows[0].locked){lock.release();lock=null;return;}stopped=false;timer=setInterval(()=>void syncProfiles(),60000);void syncProfiles();}
+export async function startProfileMonitor(){lock=await lockPool.connect();if(!(await lock.query('SELECT pg_try_advisory_lock(73190515) AS locked')).rows[0].locked){lock.release();lock=null;return;}stopped=false;timer=setInterval(()=>void syncProfiles(),60000);void syncProfiles();}
 export async function stopProfileMonitor(){stopped=true;clearInterval(timer);await inflight;if(lock){await lock.query('SELECT pg_advisory_unlock(73190515)');lock.release();lock=null;}}

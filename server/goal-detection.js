@@ -15,14 +15,17 @@ export function observeGoal(previous,goal,now,nearPercent=1){
  return {state:{...state,at:now,available:true,spent:goal.spent,goal,remaining},signals};
 }
 
-export function mergeHighlightWindow(current,reasons,now,{recordedThrough=0,bufferStart=0,prebufferSeconds=0}={}){
- const h=current?{...current,reasons:[...current.reasons],pendingGoals:{...current.pendingGoals}}:{start:Math.max(now-prebufferSeconds*1000,recordedThrough,bufferStart),end:now+180000,reasons:[],pendingGoals:{},goalTail:0};
+export function mergeHighlightWindow(current,reasons,now,{recordedThrough=0,bufferStart=0,prebufferSeconds=0,menuDurationSeconds=180,goalDurationSeconds=900}={}){
+ const duration=Math.max(...reasons.map(r=>r.kind==='menuTip'?menuDurationSeconds*1000:r.kind==='goalComplete'?goalDurationSeconds*1000:180000),reasons.length?0:180000);
+ const h=current?{...current,reasons:[...current.reasons],pendingGoals:{...current.pendingGoals}}:{start:Math.max(now-prebufferSeconds*1000,recordedThrough,bufferStart),end:now,normalTail:now,reasons:[],pendingGoals:{},goalTail:0};
  const merged=new Map(h.reasons.map(r=>[r.kind+(r.cycle??''),r]));
+ const completed=new Set([...h.reasons,...reasons].filter(r=>r.kind==='goalComplete').map(r=>r.cycle));
  for(const r of reasons){merged.set(r.kind+(r.cycle??''),r);
-  if(r.kind==='goalNear')h.pendingGoals[r.cycle]={key:r.goalKey,at:r.at};
-  if(r.kind==='goalComplete'){delete h.pendingGoals[r.cycle];h.goalTail=Math.max(h.goalTail||0,r.at+900000);}
+  if(r.kind==='goalNear'&&!completed.has(r.cycle))h.pendingGoals[r.cycle]={key:r.goalKey,at:r.at};
+  if(r.kind==='goalComplete'){delete h.pendingGoals[r.cycle];h.goalTail=Math.max(h.goalTail||0,Math.max(r.at,now)+goalDurationSeconds*1000);}
  }
  h.reasons=[...merged.values()];
- h.end=Math.max(h.end,Math.min(now+180000,h.start+900000),h.goalTail||0);
+ if(!reasons.length||reasons.some(r=>!r.kind.startsWith('goal')))h.normalTail=Math.max(h.normalTail||0,reasons.some(r=>['menuTip','plainTip'].includes(r.kind))?now+duration:Math.min(now+duration,h.start+900000));
+ h.end=Math.max(h.normalTail||h.start,h.goalTail||0);
  return h;
 }

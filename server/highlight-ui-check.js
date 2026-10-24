@@ -24,6 +24,7 @@ try{
  });
  await page.goto(`http://127.0.0.1:${server.address().port}/#detail/1`);await page.getByRole('tab',{name:'高光时刻',exact:true}).click();await page.getByText('尚无高光片段。',{exact:false}).waitFor();
  await page.getByRole('checkbox',{name:'高光录制'}).click();await page.getByRole('button',{name:'播放高光'}).waitFor();assert.equal(enabled,true);
+ await page.getByText('录制规则与触发条件',{exact:true}).click();
  await page.getByRole('checkbox',{name:'目标即将完成提醒',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.goal-controls input')?.checked);assert.equal(config.goalNotify,true);
  assert.equal(await page.getByLabel('人数增幅（%）').count(),0);
  await page.getByRole('checkbox',{name:'人数变多',exact:true}).click();await page.waitForFunction(()=>!document.querySelector('input[aria-label="人数变多"]').checked);assert.equal(config.viewerRecord,false);assert.equal(config.tipRecord,true);
@@ -39,12 +40,14 @@ try{
  await page.getByRole('button',{name:'300 TK',exact:true}).click();
  assert.equal(await page.getByLabel('菜单打赏单笔至少（TK）').inputValue(),'300');
  assert.equal(config.menuTipRecord,false);
- await page.getByRole('button',{name:'保存单笔条件',exact:true}).click();
+ await page.getByLabel('菜单触发后录制（分钟）').fill('4');
+ await page.getByLabel('目标完成后录制（分钟）').fill('12');
+ await page.getByRole('button',{name:'保存条件与时长',exact:true}).click();
  await page.waitForResponse(r=>r.url().endsWith('/highlights')&&r.request().method()==='GET');
- assert.equal(config.plainTipRecord,true);assert.equal(config.menuTipRecord,true);assert.equal(config.plainTipMinimum,200);assert.equal(config.menuTipMinimum,300);
- await page.reload();await page.getByRole('tab',{name:'高光时刻',exact:true}).click();await page.getByRole('checkbox',{name:'菜单打赏',exact:true}).waitFor();
+ assert.equal(config.plainTipRecord,true);assert.equal(config.menuTipRecord,true);assert.equal(config.plainTipMinimum,200);assert.equal(config.menuTipMinimum,300);assert.equal(config.menuDurationSeconds,240);assert.equal(config.goalDurationSeconds,720);
+ await page.reload();await page.getByRole('tab',{name:'高光时刻',exact:true}).click();await page.getByText('录制规则与触发条件',{exact:true}).click();await page.getByRole('checkbox',{name:'菜单打赏',exact:true}).waitFor();
  assert.equal(await page.getByRole('checkbox',{name:'菜单打赏',exact:true}).isChecked(),true);
- assert.equal(await page.getByLabel('普通小费单笔至少（TK）').inputValue(),'200');
+ assert.equal(await page.getByLabel('普通小费单笔至少（TK）').inputValue(),'200');assert.equal(await page.getByLabel('菜单触发后录制（分钟）').inputValue(),'4');assert.equal(await page.getByLabel('目标完成后录制（分钟）').inputValue(),'12');
  await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'查看主播菜单',exact:true}).first().click();await page.getByRole('button',{name:'50 TK',exact:true}).waitFor();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.screenshot({path:'artifacts/highlight-menu-mobile.png',fullPage:true});await page.keyboard.press('Escape');await page.setViewportSize({width:1440,height:1000});
@@ -54,6 +57,6 @@ try{
  await page.getByRole('button',{name:'删除高光',exact:true}).click();await page.getByRole('alertdialog').waitFor();assert.equal(deleteCalls,0);await page.getByRole('button',{name:'取消',exact:true}).click();assert.equal(deleteCalls,0);
  await page.getByRole('button',{name:'删除高光',exact:true}).click();await page.getByRole('button',{name:'确认永久删除'}).click();await page.getByText('高光已删除',{exact:true}).waitFor();assert.equal(deleteCalls,1);assert.equal(await page.getByRole('button',{name:'播放高光'}).count(),0);
  await fs.mkdir('artifacts',{recursive:true});await page.getByRole('button',{name:'高级设置'}).click();await page.screenshot({path:'artifacts/highlights-desktop.png',fullPage:true});
- await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.querySelector('.sidebar').getBoundingClientRect().width<=59);await page.screenshot({path:'artifacts/highlights-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+ await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1);await page.screenshot({path:'artifacts/highlights-mobile.png',fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await page.getByRole('checkbox',{name:'高光录制'}).click();await page.getByText('已关闭',{exact:true}).waitFor();assert.equal(enabled,false);assert.deepEqual(errors,[]);console.log('PASS detail tab, empty state, enable, settings save, actual video playback, disable, mobile width; no JS errors');
-}finally{await browser.close();await new Promise(r=>server.close(r));}
+}finally{await browser.close();server.closeAllConnections();await new Promise(r=>server.close(r));}

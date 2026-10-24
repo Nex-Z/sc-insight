@@ -41,3 +41,13 @@ test('consecutive goals extend a single clip; ordinary clips keep cap and exclud
  assert.equal(mergeHighlightWindow(null,[],1000000,{recordedThrough:990000,prebufferSeconds:120}).start,990000);
  assert.equal(mergeHighlightWindow(null,[],1000000,{bufferStart:995000,prebufferSeconds:120}).start,995000);
 });
+
+test('per-creator durations include short goal tails and long menu clips',()=>{
+ const now=1000000;
+ const menu=mergeHighlightWindow(null,[{kind:'menuTip'}],now,{menuDurationSeconds:1800});assert.equal(menu.end,now+1800000);
+ const next=mergeHighlightWindow(menu,[{kind:'menuTip'}],now+10000,{menuDurationSeconds:1800});assert.equal(next.end,now+1810000);
+ let goal=mergeHighlightWindow(null,[{kind:'goalNear',cycle:1,at:now}],now,{goalDurationSeconds:30});
+ goal=mergeHighlightWindow(goal,[{kind:'goalComplete',cycle:1,at:now+10000}],now+10000,{goalDurationSeconds:30});assert.equal(goal.end,now+40000);
+ const delayed=mergeHighlightWindow(null,[{kind:'goalComplete',cycle:2,at:now-60000}],now,{goalDurationSeconds:900});assert.equal(delayed.end,now+900000);
+ assert.equal(mergeHighlightWindow(null,[{kind:'menuTip'}],now).end,now+180000);
+});

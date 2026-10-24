@@ -1,7 +1,7 @@
 name: sc-insight
 services:
   app:
-    image: sc-insight:0.1.23
+    image: sc-insight:0.1.25
     build: ./release
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -13,6 +13,7 @@ services:
       PGDATABASE: ${PGDATABASE:-sc_insight_app}
       PGUSER: ${PGUSER:-sc_insight_app}
       PGPASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      DB_POOL_MAX: ${DB_POOL_MAX:-16}
       HOST: 0.0.0.0
       PORT: 3010
       RECORDING_CONCURRENCY: ${RECORDING_CONCURRENCY:-2}

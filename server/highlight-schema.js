@@ -1,3 +1,4 @@
+import {triggerSchema} from './highlight-triggers.js';
 export const highlightSchema=`
 CREATE TABLE IF NOT EXISTS highlight_settings (
  model_id INTEGER PRIMARY KEY REFERENCES models(id) ON DELETE CASCADE,
@@ -22,4 +23,5 @@ CREATE TABLE IF NOT EXISTS goal_signals (
  cycle BIGINT NOT NULL,kind TEXT NOT NULL,payload JSONB NOT NULL,observed_at TIMESTAMPTZ NOT NULL,
  highlight_id BIGINT REFERENCES highlights(id) ON DELETE SET NULL,UNIQUE(model_id,cycle,kind));
 CREATE INDEX IF NOT EXISTS goal_signal_time ON goal_signals(model_id,observed_at);
+${triggerSchema}
 `;

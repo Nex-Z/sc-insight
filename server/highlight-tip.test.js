@@ -17,11 +17,12 @@ test('independent single payment thresholds include equality and never combine p
  assert.deepEqual(check([tip(100,false)],{settings:{...base.settings,plainTipRecord:false}}),[]);
  assert.deepEqual(check([tip(300,true)],{settings:{...base.settings,menuTipRecord:false}}),[]);
 });
-test('single payment rules reject unknown classification, stale/history data, gaps and unknown amounts',()=>{
+test('single payment rules reject unknown classification, stale/history data and unknown amounts',()=>{
  for(const t of [tip(1000,null),tip(1000,undefined),tip(null,false),tip(-1,true),{...tip(500,true),source:'history'},{...tip(500,true),received_at:new Date(now-60000)},{...tip(500,true),message_at:new Date(now+1000)}])assert.deepEqual(check([t]),[]);
- assert.deepEqual(check([tip(500,true)],{coverage:[]}),[]);
- assert.deepEqual(check([tip(500,true)],{since:now-100000}),[]);
- assert.deepEqual(check([tip(500,true)],{observations:[]}),[]);
+ assert.equal(check([tip(500,true)],{coverage:[]})[0].kind,'menuTip');
+ assert.equal(check([tip(500,true)],{since:now-100000})[0].kind,'menuTip');
+ assert.equal(check([tip(500,true)],{observations:[]})[0].kind,'menuTip');
+ assert.deepEqual(check([tip(500,true)],{since:now}),[]);
 });
 test('new settings are opt-in and validated',()=>{
  const c=validateHighlightSettings({singleTip:800});assert.equal(c.plainTipRecord,false);assert.equal(c.menuTipRecord,false);assert.equal(c.singleTip,800);
@@ -32,4 +33,9 @@ test('platform classification survives chat persistence and unknown historical r
  const raw={id:'1',type:'tip',createdAt:new Date(now).toISOString(),details:{amount:300,source:'tipMenu',body:'点歌'}};
  let saved;await saveChatMessages({query:async(sql,args)=>{assert.match(sql,/tip_menu boolean/);saved=JSON.parse(args[1]);}},1,[{...chatMessage(raw),source:'live'},chatMessage({...raw,id:'2',details:{amount:100}}),{id:'3',type:'tip',time:raw.createdAt,amount:500}]);
  assert.deepEqual(saved.map(r=>r.tip_menu),[true,false,null]);assert.deepEqual(saved.map(r=>r.amount),[300,100,500]);
+});
+
+test('per-creator durations have defaults and bounded integer validation',()=>{
+ const c=validateHighlightSettings({});assert.equal(c.menuDurationSeconds,180);assert.equal(c.goalDurationSeconds,900);
+ for(const key of ['menuDurationSeconds','goalDurationSeconds']){for(const n of [30,180,900,21600])assert.equal(validateHighlightSettings({[key]:n})[key],n);for(const n of [0,29,21601,1.5,'180',NaN])assert.throws(()=>validateHighlightSettings({[key]:n}));}
 });

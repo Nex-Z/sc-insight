@@ -1,3 +1,4 @@
+import {highlightWake,enqueueLiveTips} from './highlight-triggers.js';
 import {pool} from './db.js';
 import {connectLiveChat} from './live-chat.js';
 import {createMessageBuffer} from './message-buffer.js';
@@ -26,6 +27,12 @@ export async function saveChatMessages(db,modelId,messages){
  FROM jsonb_to_recordset($2::jsonb) AS m(id text,time timestamptz,received timestamptz,type text,user_id text,username text,body text,amount bigint,anonymous boolean,source text,tip_menu boolean)
  ON CONFLICT(model_id,message_id) DO NOTHING`,[modelId,JSON.stringify(rows)]);
 }
+export async function saveMonitoredMessages(modelId,batch){
+ const db=await pool.connect();
+ try{await db.query('BEGIN');await saveChatMessages(db,modelId,batch);await enqueueLiveTips(db,modelId,batch);await db.query('COMMIT');}
+ catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ if(batch.some(m=>m.type==='tip'&&m.source==='live'))highlightWake.emit('tip');
+}
 const clients=new Map(),backoff=new Map();let running=false,stopped=false,timer;
 export function withLiveCoverage(rows,c){return rows.map(row=>{
  if(!c||String(row.id)!==String(c.coverage))return row;
@@ -44,7 +51,7 @@ export async function syncChatMonitor(){
   const c=clients.get(m.id);if(c){if(c.failed||Date.now()-c.created>30000&&c.status==='connecting'){await stopClient(m.id,'connection_lost');const old=backoff.get(m.id);backoff.set(m.id,{at:Date.now()+Math.min(120000,10000*2**(old?.attempt||0)),attempt:Math.min(4,(old?.attempt||0)+1)});}else if(c.coverage&&c.status==='connected'){c.lastSeen=Date.now();if(c.lastSeen-c.persistedAt>=30000){await pool.query('UPDATE chat_coverage SET last_seen=$2 WHERE id=$1',[c.coverage,new Date(c.lastSeen)]);c.persistedAt=c.lastSeen;}}continue;}
   if(clients.size>=32||(backoff.get(m.id)?.at||0)>Date.now())continue;
   const client={created:Date.now(),queue:Promise.resolve(),pending:0,status:'connecting',stopped:false};clients.set(m.id,client);
-  client.messages=createMessageBuffer(batch=>saveChatMessages(pool,m.id,batch),{onError:()=>{client.failed=true;client.status='storage_error';}});
+  client.messages=createMessageBuffer(batch=>saveMonitoredMessages(m.id,batch),{onError:()=>{client.failed=true;client.status='storage_error';}});
   void connectLiveChat(m,(type,data)=>{
    if(client.stopped)return;
    if(type==='message'){if(!client.messages.add(data)){client.failed=true;client.status='storage_backpressure';}return;}

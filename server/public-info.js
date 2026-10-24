@@ -35,7 +35,7 @@ export function createPublicInfo({fetcher=fetch,now=Date.now}={}){
  async function request(path,ttl=10000){
   const hit=cache.get(path);if(hit&&now()-hit.at<ttl)return hit.value;
   if(pending.has(path))return pending.get(path);
-  const promise=(async()=>{const r=await fetcher('https://stripchat.com/api/front'+path,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error(`官网请求失败（HTTP ${r.status}）`);
+  const promise=(async()=>{const r=await fetcher('https://stripchat.com/api/front'+path,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw Object.assign(new Error(`官网请求失败（HTTP ${r.status}）`),{status:r.status,code:'UPSTREAM_HTTP'});
    const reader=r.body.getReader();let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4*1024*1024)throw new Error('官网响应过大');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    if(cache.size>=200)cache.delete(cache.keys().next().value);cache.set(path,{at:now(),value});return value;
   })();pending.set(path,promise);try{return await promise;}finally{pending.delete(path);}

@@ -12,7 +12,7 @@ import {inspectPublicRoom} from './public-source.js';
 import {reconcileLiveTarget,checkRecordingRoom} from './live-watch.js';
 import {recordingFilename,recordingDirectory} from './recording-name.js';
 const concurrency=recordingConcurrency();
-import {pool} from './db.js';
+import {pool,lockPool} from './db.js';
 import {getStorage} from './storage.js';
 import {ACTIVE,FFMPEG,FFPROBE,sourceUrl,safeFile,redact,inputArgs,runProcess,probe,humanDuration,humanSize} from './media.js';
 const browserInputs=new Map();
@@ -156,7 +156,7 @@ async function eligible(modelId){
  return !(await pool.query("SELECT 1 FROM recordings WHERE model_id=$1 AND (status=ANY($2::text[]) OR (status IN ('失败','已中断') AND finished_at>now()-interval '30 seconds')) LIMIT 1",[modelId,ACTIVE])).rowCount;
 }
 export async function startWorker(){
- lock=await pool.connect();const {rows:[r]}=await lock.query('SELECT pg_try_advisory_lock(73190512) AS locked');if(!r.locked){lock.release();lock=null;engine.error='另一个录像 Worker 已在运行';return;}
+ lock=await lockPool.connect();const {rows:[r]}=await lock.query('SELECT pg_try_advisory_lock(73190512) AS locked');if(!r.locked){lock.release();lock=null;engine.error='另一个录像 Worker 已在运行';return;}
  try{await runProcess(FFMPEG,['-version']);await runProcess(FFPROBE,['-version']);engine.ready=true;}
  catch(e){engine.error=redact(e.message);return;}
  // Interrupted tasks remain recoverable as fragmented MP4; never invent completion.
