@@ -3,6 +3,7 @@ import {LiveRoomInfo} from './PublicModelInfo.jsx';
 import LiveRecentStats from './LiveRecentStats.jsx';
 import LiveSessionStats from './LiveSessionStats.jsx';
 import {manageLivePlayback} from './live-playback.js';
+import {connectLive} from './live-connect.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import Hls from 'hls.js';
 import WatchLiveLink from './WatchLiveLink.jsx';
@@ -13,10 +14,10 @@ export default function LivePlayer({model,onBack,onFollow,onRecord,refreshSecond
  const [fullscreen,setFullscreen]=useState(false),[pinned,setPinned]=useState(false),[chatVisible,setChatVisible]=useState(true),[playerHeight,setPlayerHeight]=useState(400);
  const video=useRef(null);const [attempt,setAttempt]=useState(0),[status,setStatus]=useState('正在解析直播…'),[chatStatus,setChatStatus]=useState('等待直播连接'),[messages,setMessages]=useState([]);
  useEffect(()=>{
-  let disposed=false,id,hls,events,playback;followChat.current=true;setMessages([]);setStatus('正在解析直播…');setChatStatus('等待直播连接');
+  let disposed=false,id,hls,events,playback;const connecting=new AbortController();followChat.current=true;setMessages([]);setStatus('正在解析直播…');setChatStatus('等待直播连接');
   const release=()=>{if(id)fetch('/api/live/'+id,{method:'DELETE',keepalive:true}).catch(()=>{});};
   (async()=>{try{
-   const response=await fetch('/api/live',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model_id:model.id})});const session=await response.json();if(!response.ok)throw new Error(session.error);id=session.id;if(disposed){release();return;}
+   const session=await connectLive(model.id,{signal:connecting.signal,onStatus:text=>{if(!disposed)setStatus(text);}});id=session.id;if(disposed){release();return;}
    const element=video.current;
    playback=manageLivePlayback(element,{getHls:()=>hls,onReconnect:()=>{if(!disposed)setAttempt(n=>n+1);},onStatus:text=>{if(!disposed)setStatus(text);}});
    if(Hls.isSupported()){hls=new Hls({lowLatencyMode:false,maxBufferLength:30,backBufferLength:15,liveSyncDurationCount:4,liveMaxLatencyDurationCount:10});hls.loadSource(session.url);hls.attachMedia(element);hls.on(Hls.Events.MANIFEST_PARSED,()=>{if(!disposed)void playback.start();});hls.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal&&!disposed){if(data.type===Hls.ErrorTypes.NETWORK_ERROR)playback.recover();else if(data.type===Hls.ErrorTypes.MEDIA_ERROR)playback.recover(true);else setStatus('直播格式不受支持，请前往官网');}});}
@@ -24,7 +25,7 @@ export default function LivePlayer({model,onBack,onFollow,onRecord,refreshSecond
    events=new EventSource(session.chat);events.addEventListener('status',e=>setChatStatus(JSON.parse(e.data).text));events.addEventListener('message',e=>{const m=JSON.parse(e.data);setMessages(rows=>rows.some(r=>r.id===m.id)?rows:[...rows,m].sort((a,b)=>(Date.parse(a.time)||0)-(Date.parse(b.time)||0)).slice(-150));});events.onerror=()=>setChatStatus('聊天连接中断，正在重新连接…');
   }catch(e){if(!disposed)setStatus(e.message);}})();
   window.addEventListener('pagehide',release);
-  return()=>{disposed=true;window.removeEventListener('pagehide',release);events?.close();playback?.close();hls?.destroy();const element=video.current;if(element){element.pause();element.removeAttribute('src');element.load();}release();};
+  return()=>{disposed=true;connecting.abort();window.removeEventListener('pagehide',release);events?.close();playback?.close();hls?.destroy();const element=video.current;if(element){element.pause();element.removeAttribute('src');element.load();}release();};
  },[model.id,attempt]);
  useLayoutEffect(()=>{const log=chatLog.current;if(log&&followChat.current)log.scrollTop=log.scrollHeight;},[messages,fullscreen,playerHeight]);
  useEffect(()=>{const resize=new ResizeObserver(()=>{if(!document.fullscreenElement)setPlayerHeight(screen.current.getBoundingClientRect().height);});resize.observe(screen.current);const changed=()=>{setFullscreen(document.fullscreenElement===stage.current);setChatVisible(true);};document.addEventListener('fullscreenchange',changed);return()=>{resize.disconnect();clearTimeout(hideTimer.current);document.removeEventListener('fullscreenchange',changed);};},[]);

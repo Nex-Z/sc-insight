@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readInitialState,sourceFromState,resolvePublicSource,inspectPublicRoom} from './public-source.js';
 const fixture=()=>({viewCamBase:{model:{id:1,username:'PublicModel',status:'public',streamName:'1'}},viewCam:{streamName:'1',isCamAvailable:true},configV3:{initialCommon:{hlsStreamHost:'example.org',hlsStreamUrlTemplate:'https://edge-hls.{cdnHost}/hls/{streamName}/master/{streamName}{suffix}.m3u8'}}});
+test('HTTP 200 client shells retry before source discovery and room inspection',async()=>{
+ for(const run of [inspectPublicRoom,resolvePublicSource]){
+  let pages=0;const waits=[];
+  const result=await run('PublicModel',{wait:async ms=>waits.push(ms),fetcher:async url=>new Response(url.includes('/PublicModel')?(++pages<3?'<html><script src="bootstrap.js"></script></html>':'window.__PRELOADED_STATE__ = '+JSON.stringify(fixture())):'#EXTM3U\n#EXT-X-MOUFLON:custom\n')});
+  assert.equal(result.modelId,'1');assert.equal(pages,3);assert.deepEqual(waits,[500,1000]);
+ }
+});
+test('persistent client shells are bounded and never reported as offline',async()=>{
+ let calls=0;await assert.rejects(inspectPublicRoom('PublicModel',{wait:async()=>{},fetcher:async()=>{calls++;return new Response('<html>shell</html>');}}),{code:'PUBLIC_PAGE_SHELL'});assert.equal(calls,3);
+ const data=fixture();delete data.viewCam.isCamAvailable;assert.throws(()=>sourceFromState(data,'PublicModel'),e=>e.code!=='ROOM_NOT_PUBLIC');
+});
 test('parses SSR JSON without evaluating page scripts',()=>{
  const data=fixture();data.note='quoted " and braces } ]';assert.deepEqual(readInitialState(`window.__PRELOADED_STATE__ = ${JSON.stringify(data)}; throw new Error('must never execute')`),data);
  assert.throws(()=>readInitialState('window.__PRELOADED_STATE__ = evil()'));assert.throws(()=>readInitialState('window.__PRELOADED_STATE__ = {'));

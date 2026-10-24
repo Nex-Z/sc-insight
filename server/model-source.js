@@ -16,13 +16,13 @@ export async function findRecordingTarget(db,target){
 export async function resolveModelInput(model,{resolver=resolvePublicSource,prober=probe,relayFactory=createSourceRelay}={}){
  let expectedId=model.source_id;
  async function resolve(){
-  const source=await resolver(model.name);
-  if(expectedId&&String(source.modelId)!==String(expectedId))throw new Error('公开直播间的 ID 与目标主播不匹配');
-  if(source.status!=='resolved')throw new Error(source.reason||'当前直播格式尚不支持 HTTP 直拉');
+  let source;try{source=await resolver(model.name);}catch(e){e.stage||='source';throw e;}
+  if(expectedId&&String(source.modelId)!==String(expectedId))throw Object.assign(new Error('公开直播间的 ID 与目标主播不匹配'),{code:'SOURCE_IDENTITY'});
+  if(source.status!=='resolved')throw Object.assign(new Error(source.reason||'当前直播格式尚不支持 HTTP 直拉'),{code:'SOURCE_UNSUPPORTED'});
   expectedId=source.modelId;
   sourceUrl(source.url);return source;
  }
  const source=await resolve(),relay=await relayFactory(source,{refresh:resolve});
  const input={url:relay.url,method:'GET',headers:{Referer:source.pageUrl},modelId:source.modelId,name:source.name||model.name,close:()=>relay.close()};
- try{const info=await prober(input.url,true,input);return {...input,streams:info?.streams};}catch(e){relay.close();throw e;}
+ try{const info=await prober(input.url,true,input);return {...input,streams:info?.streams};}catch(e){relay.close();e.stage='probe';throw e;}
 }

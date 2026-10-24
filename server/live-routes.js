@@ -4,6 +4,8 @@ import {Readable} from 'node:stream';
 import {pool} from './db.js';
 import {resolveModelInput} from './model-source.js';
 import {connectLiveChat} from './live-chat.js';
+import {liveFailure} from './live-errors.js';
+import {redact} from './media.js';
 export const liveRoutes=express.Router();
 const sessions=new Map();let pending=0;
 function close(id){const s=sessions.get(id);if(s){sessions.delete(id);s.abort.abort();s.chatClose?.();s.chatResponse?.end();s.input.close();}}
@@ -11,13 +13,13 @@ setInterval(()=>{for(const [id,s]of sessions)if(Date.now()-s.seen>90000)close(id
 liveRoutes.post('/live',async(req,res)=>{
  if(sessions.size+pending>=8)return res.status(429).json({error:'同时观看人数已达上限，请关闭不用的播放器'});
  if(!Number.isInteger(req.body.model_id)||req.body.model_id<1)return res.status(400).json({error:'请选择主播'});
- pending++;
+ pending++;let stage='database';const started=Date.now();
  try{
   const {rows:[model]}=await pool.query('SELECT * FROM models WHERE id=$1',[req.body.model_id]);if(!model)return res.status(404).json({error:'主播不存在'});
-  const input=await resolveModelInput(model);if(res.destroyed){input.close();return;}
+  stage='source';const input=await resolveModelInput(model);if(res.destroyed){input.close();return;}
   const id=randomUUID();sessions.set(id,{input,model,seen:Date.now(),abort:new AbortController()});
   res.status(201).json({id,url:`/api/live/${id}/media/index.m3u8`,chat:`/api/live/${id}/chat`});
- }catch{res.status(422).json({error:'直播暂不可播放：主播可能已下线或不在公开直播，请重试或前往官网'});}finally{pending--;}
+ }catch(e){const {status,...failure}=liveFailure(e,stage);console.warn('直播连接:',JSON.stringify({modelId:req.body.model_id,stage:e.stage||stage,ms:Date.now()-started,code:e.code||e.cause?.code||e.name,error:redact(e.message)}));if(!res.destroyed)res.status(status).json(failure);}finally{pending--;}
 });
 liveRoutes.delete('/live/:id',(req,res)=>{close(req.params.id);res.json({ok:true});});
 liveRoutes.get('/live/:id/media/:resource',async(req,res)=>{
