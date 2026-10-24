@@ -30,6 +30,12 @@ export function classifyObservation(previous,current,intervalSeconds){
 }
 // Caller holds the model row lock and commits the sample and session together.
 export async function recordBroadcast(db,modelId,sample,intervalSeconds,time=new Date(),summary){
+ if(sample.room_status==='accountUnavailable'){
+  await db.query("UPDATE broadcast_sessions SET ended_at=last_seen,end_known=false,incomplete=true,end_reason='account_unavailable' WHERE model_id=$1 AND ended_at IS NULL",[modelId]);
+  await db.query('INSERT INTO broadcast_observations(model_id,observed_at,online,room_status,viewers,interval_seconds,room_details) VALUES($1,$2,false,$3,0,$4,$5)',[modelId,time,sample.room_status,intervalSeconds,sample.room_details]);
+  return;
+ }
+
  const previous=(await db.query('SELECT * FROM broadcast_observations WHERE model_id=$1 AND error IS NULL ORDER BY observed_at DESC,id DESC LIMIT 1',[modelId])).rows[0];
  let active=(await db.query('SELECT * FROM broadcast_sessions WHERE model_id=$1 AND ended_at IS NULL',[modelId])).rows[0];
  const firstTime=summary?new Date(summary.firstTime):time;

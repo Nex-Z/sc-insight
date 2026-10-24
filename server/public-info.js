@@ -7,10 +7,12 @@ export function normalizeBackground(intro){
  const url=photoUrl(intro.image?.url);return url?{url,preview:photoUrl(intro.image?.thumbs?.thumb)||url,position:Math.max(0,Math.min(100,number(intro.settings?.heightShift)??50))}:null;
 }
 export function snapshotUrl(u,cam){return u.status==='public'&&cam?.isCamAvailable===true&&Number.isSafeInteger(u.snapshotTimestamp)&&u.snapshotTimestamp>0&&/^\d+$/.test(String(u.id))?'https://img.doppiocdn.net/thumbs/'+u.snapshotTimestamp+'/'+u.id:null;}
-export function publicIdentity(data,model){
+export function publicIdentity(data,model,{allowUnavailable=false}={}){
  const u=data?.user?.user;
- if(!u||String(u.id)!==String(model.source_id)||u.username?.toLowerCase()!==model.name.toLowerCase())throw new Error('官网返回的主播身份不匹配');
- if(u.isBlocked||u.isDeleted||data.user.isGeoBanned||data.user.isProfileAvailable===false)throw new Error('该主播公开资料当前不可访问');
+ if(!u||String(u.id)!==String(model.source_id))throw new Error('官网返回的主播身份不匹配');
+ if(u.isBlocked===true||u.isDeleted===true){if(allowUnavailable)return u;throw Object.assign(new Error('官网已将该账号标记为屏蔽或删除，公开资料不可用'),{code:'ACCOUNT_UNAVAILABLE'});}
+ if(u.username?.toLowerCase()!==model.name.toLowerCase())throw new Error('官网返回的主播身份不匹配');
+ if(data.user.isGeoBanned||data.user.isProfileAvailable===false)throw new Error('该主播公开资料当前不可访问');
  return u;
 }
 export function normalizeGoal(goal,live){

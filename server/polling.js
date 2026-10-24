@@ -13,6 +13,7 @@ export const getPolling=()=>({...config,historySeconds:60,tracked:pollingState})
 export async function trackedSnapshot(model,{search=searchOfficialModels,inspect=inspectRoomState}={}){
  const [room,result]=await Promise.all([inspect(model),search(model.name).catch(()=>null)]);
  if(String(room.modelId)!==String(model.source_id))throw new Error('主播身份不匹配');
+ if(room.status==='accountUnavailable')return {viewers:0,online:false,room_status:room.status,room_details:room};
  const found=result?.models.find(m=>m.source_id===model.source_id&&m.name.toLowerCase()===model.name.toLowerCase());
  return {viewers:Number.isInteger(found?.viewers)?found.viewers:null,online:room.online,room_status:room.status,room_details:room};
 }
@@ -58,7 +59,7 @@ export async function collectTracked(){
    const found=await trackedSnapshot(model);
    const previous=currentTrackedModel(model);
    const hits=model.monitored&&previous.last_seen_at?rules.filter(rule=>{const threshold=Number(rule.condition.match(/≥\s*(\d+)/)?.[1]);return threshold>0&&previous.viewers<threshold&&found.viewers>=threshold;}):[];
-   const sample={...found,growth:found.viewers!=null&&previous.last_seen_at&&previous.viewers>0?Math.round((found.viewers-previous.viewers)/previous.viewers*100):null,rules:hits};
+   const sample={...found,growth:found.online===true&&found.viewers!=null&&previous.last_seen_at&&previous.viewers>0?Math.round((found.viewers-previous.viewers)/previous.viewers*100):null,rules:hits};
    if(history.add(model.id,sample,interval,Date.now(),hits.length>0))await persistTracked(model.id);
    count++;
   }catch(e){if(history.add(model.id,{error:e.message.slice(0,500)},interval))await persistTracked(model.id).catch(()=>{});failed++;pollingState.error=`${model.name}：${e.message}`;}}}));

@@ -23,3 +23,7 @@
 当前只识别进行中且有明确字段证据的票场，尚未适配售票预告结构。实时采样依然可能错过两次采样之间发生的短暂状态变化。
 
 验证：`npm test`；`node server/room-state-integration.js`（事务回滚验证公开→票场→私聊→空闲→公开→离线，场次延续、时长、证据和缺失人数均值）；`node server/highlight-integration.js`；`node server/highlight-ui-check.js`。当前官网已抽查到明确 `ticket` 票场、`p2p` 私聊和 `off` 离线。未用实际主播从公开转票场的完整自然过程验收中断时序。
+
+## 官网标记账号不可用
+
+只有平台 ID 匹配且 `isBlocked === true` 或 `isDeleted === true` 时，记录 `accountUnavailable`，停止在线/录制展示，人数清零并保留历史及关注设置。用户名清空不再误报身份不匹配；不同 ID、普通超时、地区限制仍按错误处理，不推断删除。公开资料接口返回 410 和 `ACCOUNT_UNAVAILABLE`，说明官网标记而不推断封禁/注销原因。未结束场次按最后有效在线时间保留并标为不完整，不伪造正常下播时间或通知；后续有效公开直播观察可恢复状态。
