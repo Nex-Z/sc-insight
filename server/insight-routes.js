@@ -1,3 +1,5 @@
+import {mediaThumbnail} from './media-thumbnail.js';
+import {safeFile} from './media.js';
 import {deleteContentRoute} from './content-delete.js';
 import {contentFilters} from './content-filters.js';
 import express from 'express';
@@ -24,6 +26,13 @@ insightRoutes.get('/content',async(req,res)=>{
  LEFT JOIN LATERAL (SELECT * FROM filtered c ORDER BY ${filters.order} LIMIT 25 OFFSET $8) c ON true`,[model,kind,q,req.query.favorite==='true',req.query.unwatched==='true',date,session,offset,...filters.values]);
  const {total,recording_count,highlight_count}=rows[0],items=rows.filter(r=>r.id!=null).map(({total,recording_count,highlight_count,...item})=>item);
  res.json({items:items.slice(0,24),nextOffset:items.length>24?offset+24:null,total,recordingCount:recording_count,highlightCount:highlight_count,pageSize:24,totalPages:Math.ceil(total/24)});
+});
+insightRoutes.get('/content/:kind/:id/thumbnail',async(req,res)=>{
+ const {kind,id}=req.params;if(!['recording','highlight'].includes(kind)||!validId(id))return res.status(400).json({error:'无效内容 ID'});
+ const {rows:[item]}=await pool.query('SELECT directory,filename,status,bytes,duration_seconds FROM '+(kind==='recording'?'recordings':'highlights')+' WHERE id=$1',[id]);
+ if(!item)return res.status(404).json({error:'内容不存在'});
+ if(!['已完成','已中断'].includes(item.status)||Number(item.bytes)<=0)return res.status(409).json({error:'视频尚未归档'});
+ try{const file=await mediaThumbnail(safeFile(item),item.duration_seconds);res.set('Cache-Control','private, max-age=3600');res.sendFile(file,e=>{if(e&&!res.headersSent)res.status(404).end();});}catch{res.set('Cache-Control','no-store').status(503).json({error:'暂时无法生成封面'});}
 });
 insightRoutes.get('/content/:kind/:id',async(req,res)=>{
  if(!['recording','highlight'].includes(req.params.kind)||!validId(req.params.id))return res.status(400).json({error:'无效内容 ID'});

@@ -115,3 +115,18 @@ button{min-height:40px}
  .library-views>button:nth-last-child(-n+2){display:none}
  .app main{transition:none}
 }
+/* One action strip for Following and archived video cards. */
+.model-card>.card-action-strip,.video-card>.card-action-strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);grid-template-columns:none;align-items:stretch;gap:6px;padding:10px 8px;border-top:1px solid #252c30;min-height:0}
+.card-action-strip.card-action-strip>button,.card-action-strip.card-action-strip>a,.card-action-strip.card-action-strip>.video-card-more>summary{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;min-height:40px;width:100%;height:auto;padding:0;border:0;border-radius:6px;background:none;color:#bdc7d2;font-size:11px;font-weight:400;text-decoration:none;line-height:normal;cursor:pointer;box-shadow:none}
+.card-action-strip.card-action-strip>button>svg,.card-action-strip.card-action-strip>a>svg,.card-action-strip.card-action-strip>.video-card-more>summary>svg{width:18px;height:18px;stroke-width:2}
+.card-action-strip.card-action-strip>button[aria-pressed=true],.model-card>.card-action-strip.card-action-strip>.active{color:#ff3556;background:none}
+.card-action-strip.card-action-strip>button:hover,.card-action-strip.card-action-strip>a:hover,.card-action-strip.card-action-strip>.video-card-more>summary:hover{color:#fff;background:none}
+.card-action-strip.card-action-strip>.video-card-more>summary{list-style:none}.card-action-strip.card-action-strip>.video-card-more>summary::-webkit-details-marker{display:none}
+.card-action-strip.card-action-strip>.video-card-more>summary:focus-visible{outline:2px solid #ff5a77;outline-offset:3px}
+@media(max-width:700px){.model-card>.card-action-strip,.video-card>.card-action-strip{gap:8px}.card-action-strip.card-action-strip>button,.card-action-strip.card-action-strip>a,.card-action-strip.card-action-strip>.video-card-more>summary{min-height:50px;font-size:12px}}
+.video-card .video-card-selection{position:absolute;top:2px;left:2px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;z-index:2}
+.video-card .video-card-selection .video-card-select{appearance:none;-webkit-appearance:none;position:static;width:16px;height:16px;min-width:16px;min-height:16px;padding:0;margin:0;box-sizing:border-box;border:1px solid #ffffffa6;border-radius:4px;background:#101618a6;box-shadow:none;cursor:pointer}
+.video-card-selection>svg{position:absolute;left:14px;top:14px;pointer-events:none;color:white;visibility:hidden}
+.video-card .video-card-selection .video-card-select:checked{background:#f2254a;border-color:#f2254a}.video-card-selection:has(:checked)>svg{visibility:visible}
+.video-card .video-card-selection .video-card-select:focus-visible{outline:2px solid #ff5a77;outline-offset:3px}
+.video-card-selection:has(:disabled){opacity:.4;cursor:not-allowed}

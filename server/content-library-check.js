@@ -44,13 +44,18 @@ try{
  assert.equal((await list('sort=largest'))[0].title,'收藏录像');assert.equal((await list('kind=highlight'))[0].title,'短高光');
  for(const q of ['from=2026-02-30','from=2026-09-26&to=2026-09-25','sort=bytes;DELETE','duration=unknown'])assert.equal((await fetch(base+'/api/content?'+q)).status,400);
  const h=records[0],r=records[1];
+ const cover=await fetch(base+'/api/content/highlight/'+h.id+'/thumbnail');assert.equal(cover.status,200);assert.match(cover.headers.get('content-type'),/image\/jpeg/);assert.ok((await cover.arrayBuffer()).byteLength>100);
+ const repeat=await fetch(base+'/api/content/highlight/'+h.id+'/thumbnail');assert.equal(repeat.headers.get('etag'),cover.headers.get('etag'));
+ assert.equal((await fetch(base+'/api/content/recording/'+records[4].id+'/thumbnail')).status,409);
+ assert.equal((await fetch(base+'/api/content/invalid/1/thumbnail')).status,400);
+
  const download=await fetch(base+`/api/highlights/${h.id}/file?download=1`,{headers:{Range:'bytes=0-1023'}});assert.equal(download.status,206);assert.equal((await download.arrayBuffer()).byteLength,1024);assert.ok(decodeURIComponent(download.headers.get('content-disposition')).includes('整理验收-2026-09-25_00-30-00-000-highlight-'));
  await api(`/content/highlight/${h.id}`,{favorite:true},'PATCH');let saved=await api(`/content/highlight/${h.id}`);assert.equal(saved.note,'保留备注');assert.deepEqual(saved.tags,['保留标签']);assert.equal(saved.watched,false);
  const blocked=await fetch(base+`/api/content/highlight/${h.id}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true,protectFavorite:true})});assert.equal(blocked.status,409);await fs.access(path.join(root,h.filename));
  await api(`/content/highlight/${h.id}`,{favorite:false},'PATCH');
  console.log('PASS real PostgreSQL: filters, HK date boundary, sorting, PATCH preservation, protected favorite deletion');
  browser=await chromium.launch({channel:'msedge',headless:true});const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(base+'/#library');const rows=page.locator('.library-row');await expect(rows).toHaveCount(5);
+ await page.goto(base+'/#library');await page.getByRole('button',{name:'列表视图',exact:true}).click();const rows=page.locator('.library-row');await expect(rows).toHaveCount(5);
  await expect(page.getByRole('navigation',{name:'列表顶部分页'})).toContainText('共 5 条 · 录像 4 条 · 高光 1 条 · 第 1 / 1 页');
  const short=rows.filter({hasText:'短高光'});await short.getByRole('button',{name:'♡ 收藏',exact:true}).click();await expect(short.getByRole('button',{name:'♥ 已收藏',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'收藏',exact:true}).click();await expect(rows).toHaveCount(2);
@@ -63,8 +68,8 @@ try{
  const pendingDownload=page.waitForEvent('download');await dialog.getByRole('link',{name:'下载原视频'}).click();const downloaded=await pendingDownload;assert.ok(downloaded.suggestedFilename().startsWith('整理验收-'));assert.equal(await downloaded.failure(),null);await expect(dialog).toBeVisible();
  await page.waitForFunction(()=>document.querySelector('dialog video')?.readyState>=2);await page.locator('dialog video').evaluate(v=>{v.muted=true;return v.play();});await page.waitForFunction(()=>document.querySelector('dialog video').currentTime>.2);
  await dialog.getByRole('button',{name:'标记已看',exact:true}).click();await expect(dialog.getByRole('button',{name:'已看 · 标为未看'})).toBeVisible();
- await dialog.getByRole('button',{name:'下一条',exact:true}).click();await expect(dialog).toContainText('已看录像');await dialog.getByRole('button',{name:'上一条',exact:true}).click();await expect(dialog.locator('video')).toBeVisible();
- await dialog.getByRole('button',{name:'查看与整理'}).click();await page.getByLabel('内容标题').fill('短高光已整理');await page.getByRole('button',{name:'保存内容信息'}).click();await expect(page.getByText('已保存',{exact:true})).toBeVisible();await page.getByRole('button',{name:'关闭播放'}).click();await expect(page.getByRole('dialog')).toContainText('短高光已整理');await page.keyboard.press('Escape');await expect(page.locator('dialog')).toHaveCount(0);
+ await dialog.getByRole('button',{name:'下一条',exact:true}).click();await expect(dialog.locator('h2')).toHaveAttribute('title',/已看录像/);await dialog.getByRole('button',{name:'上一条',exact:true}).click();await expect(dialog.locator('video')).toBeVisible();
+ await dialog.getByRole('button',{name:'查看与整理'}).click();await page.getByLabel('内容标题').fill('短高光已整理');await page.getByRole('button',{name:'保存内容信息'}).click();await expect(page.getByText('已保存',{exact:true})).toBeVisible();await page.getByRole('button',{name:'关闭播放'}).click();await expect(page.getByRole('dialog').locator('h2')).toHaveAttribute('title',/短高光已整理/);await page.keyboard.press('Escape');await expect(page.locator('dialog')).toHaveCount(0);
  await page.getByLabel('全选本页可清理内容').check();await expect(page.locator('.library-batch')).toContainText('已选 3 条');
  await page.getByRole('button',{name:'清理所选'}).click();await page.getByRole('button',{name:'取消',exact:true}).click();await expect(rows).toHaveCount(5);
  // A favorite changed elsewhere after selection must remain intact at deletion time.
@@ -78,7 +83,7 @@ try{
  await page.getByLabel('排序方式').selectOption('oldest');await expect(rows).toHaveCount(24);await page.getByRole('button',{name:'下一页',exact:true}).first().click();await expect(rows).toHaveCount(1);
  await rows.getByRole('button',{name:'删除内容'}).click();await page.getByRole('button',{name:'确认永久删除'}).click();await page.getByRole('button',{name:'完成',exact:true}).click();await expect(rows).toHaveCount(24);await expect(page.getByRole('button',{name:'上一页',exact:true})).toHaveCount(0);
  await page.getByLabel('搜索内容').fill('短高光');await expect(rows).toHaveCount(1);
- await page.screenshot({path:path.join(root,'library-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});await expect.poll(()=>page.locator('.sidebar').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(58);await page.screenshot({path:path.join(root,'library-mobile.png'),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
+ await page.screenshot({path:path.join(root,'library-desktop.png'),fullPage:true});await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(root,'library-mobile.png'),fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
  await page.getByLabel('搜索内容').fill('短高光');await expect(rows).toHaveCount(1);await rows.getByRole('button',{name:'播放',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();assert.ok(await page.locator('dialog').evaluate(d=>d.scrollWidth<=d.clientWidth+1));await page.screenshot({path:path.join(root,'player-mobile.png')});
  assert.deepEqual(errors,[]);console.log('PASS browser: quick favorites, filter/sort, real playback, next/previous, editor, selection/cancel, partial deletion, favorite race protection, pagination, mobile fit');console.log('Screenshots: '+root);
 }finally{

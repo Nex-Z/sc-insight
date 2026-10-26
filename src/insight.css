@@ -42,3 +42,11 @@
 @media(max-width:700px){.highlight-tip-rules{grid-template-columns:1fr}.highlight-single-tips .md-section-title{flex-wrap:wrap}}
 
 .media-loading{position:absolute;top:12px;left:12px;padding:6px 10px;border-radius:6px;background:rgba(20,22,26,.85);color:#e5e7eb;font-size:12px;pointer-events:none}
+
+/* Keep browsing actions close to the timeline and stable between clips. */
+.library-player-dialog .media-video video{height:min(52dvh,520px);object-fit:contain}
+.library-player-dialog .media-video video:fullscreen{height:100%}
+.library-player-dialog .library-player-controls{margin:8px 0 0}
+.library-player-dialog .library-player-details{font-size:13px;color:#a6adb6;overflow-wrap:anywhere;margin:0 0 12px}
+.library-player-dialog .library-player-controls button,.library-player-dialog .library-player-controls a{min-height:44px}
+@media(max-width:640px){.library-player-dialog .media-video video{height:36dvh}.library-player-dialog .media-video video:fullscreen{height:100%}.library-player-dialog .library-player-controls>span{font-variant-numeric:tabular-nums}}

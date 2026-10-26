@@ -1,6 +1,10 @@
+import ImmersivePlayer from './ImmersivePlayer';
+import {Check} from 'lucide-react';
+import {VideoCard,GalleryLayout,useGalleryLayout,CardFavorite,CardMore} from './VideoGallery';
+import BrowseVideo from './BrowseVideo';
 import useRouteValues from './use-route-values.js';
 import React,{useEffect,useRef,useState} from 'react';
-import {Modal,MediaVideo} from './MediaDialog';
+import {Modal} from './MediaDialog';
 import {insightApi,useInsight,when,fileUrl,hours} from './insight-api.js';
 const key=m=>`${m.kind}:${m.id}`;
 const active=m=>['排队中','连接中','录制中','归档中'].includes(m.status);
@@ -25,6 +29,7 @@ function DeleteSelection({items,onClose,onDone}){
 }
 
 export default function LibraryBrowser({model,initialKind,initialId,Editor}){
+ const [layout,setLayout]=useGalleryLayout();
  const [routeValues,setRouteValues]=useRouteValues({...defaults,kind:initialId?'':initialKind||'',offset:0});
  const {offset,...filters}=routeValues;
  const setFilters=next=>setRouteValues(v=>({...v,...(typeof next==='function'?next(v):next)}));
@@ -64,7 +69,7 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor}){
  }
  const pagination=position=><nav className={`library-pagination library-pagination-${position}`} aria-label={position==='top'?'列表顶部分页':'列表底部分页'}>{offset>0&&<button onClick={()=>page(Math.max(0,offset-24))}>上一页</button>}<span>{feed.data?.total!=null?`共 ${feed.data.total} 条 · 录像 ${feed.data.recordingCount} 条 · 高光 ${feed.data.highlightCount} 条 · 第 ${feed.data.total?Math.floor(offset/24)+1:0} / ${feed.data.totalPages} 页`:`第 ${Math.floor(offset/24)+1} 页 · 本页 ${items.length} 条`}</span>{feed.data?.nextOffset!=null&&<button onClick={()=>page(feed.data.nextOffset)}>下一页</button>}</nav>;
  return <div className="insight-library" ref={library}>
-  <section className="md-section library-browser"><div className="md-section-title"><h2>{model?'主播内容库':'个人内容库'}</h2><span>看完即整理 · 收藏保留，勾选清理</span></div>
+  <section className="md-section library-browser"><div className="md-section-title"><h2>{model?'主播内容库':'个人内容库'}</h2><span>看完即整理 · 收藏保留，勾选清理</span><GalleryLayout value={layout} onChange={setLayout}/></div>
    {pagination('top')}
    <div className="library-views" aria-label="快捷筛选">{[['','全部'],['unwatched','待看'],['favorite','收藏'],['cleanup','已看未收藏']].map(([v,label])=><button key={v} aria-pressed={filters.view===v} onClick={()=>filter({view:v})}>{label}</button>)}<button aria-pressed={filters.duration==='short'} onClick={()=>filter({duration:filters.duration==='short'?'':'short'})}>不足 1 分钟</button><button aria-pressed={filters.status==='failed'} onClick={()=>filter({status:filters.status==='failed'?'':'failed'})}>失败记录</button></div>
    <div className="insight-filters"><input aria-label="搜索内容" placeholder="搜索主播、标题、标签或触发原因" value={filters.q} onChange={e=>filter({q:e.target.value})}/><select aria-label="内容类型" value={filters.kind} onChange={e=>filter({kind:e.target.value})}><option value="">高光与录像</option><option value="highlight">高光</option><option value="recording">录像</option></select><select aria-label="排序方式" value={filters.sort} onChange={e=>filter({sort:e.target.value})}><option value="newest">最新在前</option><option value="oldest">最早在前</option><option value="largest">文件最大</option><option value="longest">时长最长</option></select><button onClick={()=>filter(defaults)}>重置筛选</button></div>
@@ -73,16 +78,16 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor}){
    <p className="muted">全选仅选择本页未收藏、已结束的内容。清理前可核对明细。</p>
    {notice&&<p role="status">{notice}</p>}{(error||feed.error)&&<p role="alert">{error||feed.error}</p>}
    {!feed.data&&!feed.error&&<p className="empty">正在读取内容…</p>}
-   <div className="insight-feed">{items.map(m=><article key={key(m)} className="library-row"><input type="checkbox" aria-label={`选择 ${m.title||m.name||m.filename} ${m.kind} ${m.id}`} checked={checked.includes(key(m))} disabled={busy} onChange={e=>setChecked(c=>e.target.checked?[...c,key(m)]:c.filter(k=>k!==key(m)))}/><div className="library-row-info"><time>{when(m.started_at||m.created_at)}</time><h3>{m.title||m.name||m.filename}</h3><p>{m.kind==='highlight'?'高光':'录像'} · {m.status} · {hours(m.duration_seconds)} · {size(m.bytes)} · {m.watched?'已看':'未看'}</p><small>{m.tags.join(' · ')||m.reasons.map(r=>r.text).join(' · ')}</small></div><div className="content-row-actions"><button className="primary" onClick={()=>open(m)}>{playable(m)?'播放':'查看'}</button><button aria-pressed={m.favorite} disabled={busy} onClick={()=>mark([m],{favorite:!m.favorite})}>{m.favorite?'♥ 已收藏':'♡ 收藏'}</button><button aria-pressed={m.watched} disabled={busy} onClick={()=>mark([m],{watched:!m.watched})}>{m.watched?'已看':'标记已看'}</button><button className="danger-action" disabled={active(m)||m.favorite||busy} title={m.favorite?'取消收藏后可清理':active(m)?'录制结束后可清理':'删除此内容'} onClick={()=>setDeleting([m])}>删除内容</button></div></article>)}</div>
+   {layout==='grid'?<div className="video-gallery library-gallery">{items.map(m=><VideoCard key={key(m)} className="library-row" item={m} onPlay={()=>open(m)} playLabel="播放" actions={<><CardFavorite active={m.favorite} busy={busy} onClick={()=>mark([m],{favorite:!m.favorite})}/><CardMore><button disabled={busy} onClick={()=>{open(m);setEditing(true);}}>查看与整理</button><button aria-pressed={m.watched} disabled={busy} onClick={()=>mark([m],{watched:!m.watched})}>{m.watched?'标为未看':'标记已看'}</button>{playable(m)&&<a href={fileUrl(m)+'?download=1'} download>下载原视频</a>}<button className="danger-action" disabled={active(m)||m.favorite||busy} onClick={()=>setDeleting([m])}>删除内容</button></CardMore></>}><label className="video-card-selection"><input className="video-card-select" type="checkbox" aria-label={`选择 ${m.title||m.name||m.filename} ${m.kind} ${m.id}`} checked={checked.includes(key(m))} disabled={busy} onChange={e=>setChecked(c=>e.target.checked?[...c,key(m)]:c.filter(k=>k!==key(m)))}/><Check size={12} strokeWidth={2.5} aria-hidden="true"/></label></VideoCard>)}</div>:<div className="insight-feed">{items.map(m=><article key={key(m)} className="library-row"><input type="checkbox" aria-label={`选择 ${m.title||m.name||m.filename} ${m.kind} ${m.id}`} checked={checked.includes(key(m))} disabled={busy} onChange={e=>setChecked(c=>e.target.checked?[...c,key(m)]:c.filter(k=>k!==key(m)))}/><div className="library-row-info"><time>{when(m.started_at||m.created_at)}</time><h3>{m.title||m.name||m.filename}</h3><p>{m.kind==='highlight'?'高光':'录像'} · {m.status} · {hours(m.duration_seconds)} · {size(m.bytes)} · {m.watched?'已看':'未看'}</p><small>{m.tags.join(' · ')||m.reasons.map(r=>r.text).join(' · ')}</small></div><div className="content-row-actions"><button className="primary" onClick={()=>open(m)}>{playable(m)?'播放':'查看'}</button><button aria-pressed={m.favorite} disabled={busy} onClick={()=>mark([m],{favorite:!m.favorite})}>{m.favorite?'♥ 已收藏':'♡ 收藏'}</button><button aria-pressed={m.watched} disabled={busy} onClick={()=>mark([m],{watched:!m.watched})}>{m.watched?'已看':'标记已看'}</button><button className="danger-action" disabled={active(m)||m.favorite||busy} title={m.favorite?'取消收藏后可清理':active(m)?'录制结束后可清理':'删除此内容'} onClick={()=>setDeleting([m])}>删除内容</button></div></article>)}</div>}
    {feed.data&&!items.length&&<p className="empty">没有符合条件的内容</p>}
    {pagination('bottom')}
   </section>
-  {current&&!editing&&<Modal title={`${current.name||'媒体'} · ${current.kind==='highlight'?'高光':'录像'}`} onClose={()=>setSelected(null)}>
+  {current&&!editing&&<ImmersivePlayer title={`${current.name||'媒体'} · ${current.kind==='highlight'?'高光':'录像'}`} onClose={()=>setSelected(null)} className="library-player-dialog">
+   <p className="library-player-details">{current.title||current.filename} · {when(current.started_at||current.created_at)} · {hours(current.duration_seconds)} · {size(current.bytes)}</p>
+   {playable(current)?<BrowseVideo hasPrevious={index>0} hasNext={index>=0&&index<queue.length-1} onPrevious={()=>setSelected(queue[index-1])} onNext={()=>setSelected(queue[index+1])} disabled={busy||!!deleting} videoRef={player} autoPlay src={fileUrl(current)} onError={()=>setError('视频暂不可播放，请检查归档文件。')}/>:<p className="empty">{current.status} · 暂无可播放视频</p>}
    <div className="library-player-controls"><button disabled={index<=0||busy} onClick={()=>setSelected(queue[index-1])}>上一条</button><span>本组 {index+1} / {queue.length}</span><button disabled={index>=queue.length-1||busy} onClick={()=>setSelected(queue[index+1])}>下一条</button><button aria-pressed={current.favorite} disabled={busy} onClick={()=>mark([current],{favorite:!current.favorite})}>{current.favorite?'♥ 已收藏':'♡ 收藏'}</button><button disabled={busy} onClick={()=>mark([current],{watched:!current.watched})}>{current.watched?'已看 · 标为未看':'标记已看'}</button><button className="danger-action" disabled={active(current)||current.favorite||busy} onClick={()=>setDeleting([current])}>删除当前</button><button disabled={busy} onClick={()=>setEditing(true)}>查看与整理</button>{playable(current)&&<a href={fileUrl(current)+'?download=1'} download>下载原视频</a>}</div>
-   <p>{current.title||current.filename} · {when(current.started_at||current.created_at)} · {hours(current.duration_seconds)} · {size(current.bytes)}</p>
-   {playable(current)?<MediaVideo key={key(current)} videoRef={player} autoPlay src={fileUrl(current)} onError={()=>setError('视频暂不可播放，请检查归档文件。')}/>:<p className="empty">{current.status} · 暂无可播放视频</p>}
    {(error||notice)&&<p role={error?'alert':'status'}>{error||notice}</p>}
-  </Modal>}
+  </ImmersivePlayer>}
   {current&&editing&&<Editor key={key(current)} item={current} onClose={()=>setEditing(false)} onSaved={saved=>{if(saved)setOverrides(o=>({...o,[key(current)]:{...o[key(current)],...saved}}));feed.reload();}}/>}
   {deleting&&<DeleteSelection items={deleting} onClose={()=>setDeleting(null)} onDone={finishDelete}/>}
  </div>;

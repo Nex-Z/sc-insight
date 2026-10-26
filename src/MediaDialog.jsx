@@ -4,7 +4,7 @@ import {insightApi} from './insight-api.js';
 
 let openModals=0,originalOverflow='';
 
-export function Modal({title,onClose,busy=false,alert=false,children,className=''}){
+export function Modal({title,onClose,busy=false,alert=false,children,className='',style,titleHint}){
  const ref=useRef(),close=useRef(onClose);close.current=onClose;
  useEffect(()=>{
   const previous=document.activeElement;ref.current.showModal();
@@ -12,14 +12,14 @@ export function Modal({title,onClose,busy=false,alert=false,children,className='
   openModals++;document.body.style.overflow='hidden';
   return()=>{openModals--;if(openModals===0)document.body.style.overflow=originalOverflow;if(previous?.isConnected)previous.focus?.({preventScroll:true});};
  },[]);
- return createPortal(<dialog ref={ref} className={`media-dialog ${className}`} aria-label={title} role={alert?'alertdialog':'dialog'} aria-modal="true" onCancel={e=>{e.preventDefault();if(!busy)close.current();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close.current();}}><div className="media-dialog-body"><div className="media-dialog-heading"><h2>{title}</h2><button autoFocus disabled={busy} aria-label={alert?'取消删除':'关闭播放'} onClick={onClose}>关闭</button></div>{children}</div></dialog>,document.body);
+ return createPortal(<dialog ref={ref} style={style} className={`media-dialog ${className}`} aria-label={title} role={alert?'alertdialog':'dialog'} aria-modal="true" onCancel={e=>{e.preventDefault();if(!busy)close.current();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close.current();}}><div className="media-dialog-body"><div className="media-dialog-heading"><h2 title={titleHint}>{title}</h2><button autoFocus disabled={busy} aria-label={alert?'取消删除':'关闭播放'} onClick={onClose}>关闭</button></div>{children}</div></dialog>,document.body);
 }
 
-export function MediaVideo({videoRef,...props}){
+export function MediaVideo({videoRef,showFullscreenButton=true,...props}){
  const own=useRef(),ref=videoRef||own,[error,setError]=useState(''),[loading,setLoading]=useState(true);
  useEffect(()=>{setLoading(true);setError('');},[props.src]);
  async function fullscreen(){try{const v=ref.current;if(v.requestFullscreen)await v.requestFullscreen();else if(v.webkitEnterFullscreen)v.webkitEnterFullscreen();else throw Error();}catch{setError('当前浏览器无法进入全屏，可使用视频自带的全屏按钮。');}}
- return <div className="media-video"><video ref={ref} controls playsInline preload="metadata" {...props} onLoadStart={e=>{setLoading(true);props.onLoadStart?.(e);}} onLoadedMetadata={e=>{setLoading(false);props.onLoadedMetadata?.(e);}} onCanPlay={e=>{setLoading(false);props.onCanPlay?.(e);}} onWaiting={e=>{setLoading(true);props.onWaiting?.(e);}} onPlaying={e=>{setLoading(false);props.onPlaying?.(e);}} onError={e=>{setLoading(false);props.onError?.(e);}}/>{loading&&<span className="media-loading" role="status">正在准备播放…</span>}<button className="media-fullscreen" onClick={fullscreen}>全屏播放</button>{error&&<p role="alert">{error}</p>}</div>;
+ return <div className="media-video"><video ref={ref} controls playsInline preload="metadata" {...props} onLoadStart={e=>{setLoading(true);props.onLoadStart?.(e);}} onLoadedMetadata={e=>{setLoading(false);props.onLoadedMetadata?.(e);}} onCanPlay={e=>{setLoading(false);props.onCanPlay?.(e);}} onWaiting={e=>{setLoading(true);props.onWaiting?.(e);}} onPlaying={e=>{setLoading(false);props.onPlaying?.(e);}} onError={e=>{setLoading(false);props.onError?.(e);}}/>{loading&&<span className="media-loading" role="status">正在准备播放…</span>}{showFullscreenButton&&<button className="media-fullscreen" onClick={fullscreen}>全屏播放</button>}{error&&<p role="alert">{error}</p>}</div>;
 }
 
 export function DeleteMediaDialog({item,onClose,onDeleted}){

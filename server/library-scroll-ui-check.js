@@ -13,7 +13,7 @@ try{
    else if(req.method()==='DELETE'){items=items.filter(m=>m.id!==url.pathname.split('/').at(-1));data={ok:true};}
    await route.fulfill({json:data});
   });
-  await page.goto(`${process.env.SC_UI_BASE_URL||`http://127.0.0.1:${server.address().port}`}/#library`);await expect(page.locator('.library-row')).toHaveCount(24);
+  await page.goto(`${process.env.SC_UI_BASE_URL||`http://127.0.0.1:${server.address().port}`}/#library`);await page.getByRole('button',{name:'列表视图',exact:true}).click();await expect(page.locator('.library-row')).toHaveCount(24);
   if(viewport.width>700){
    await expect(page.getByRole('navigation',{name:'列表顶部分页'})).toBeInViewport();
    await page.mouse.move(viewport.width-80,viewport.height/2);await page.mouse.wheel(0,900);await expect.poll(()=>page.evaluate(()=>scrollY)).toBeGreaterThan(100);
