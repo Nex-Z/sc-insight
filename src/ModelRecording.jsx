@@ -27,7 +27,7 @@ export default function ModelRecording({models=[],initialTarget='',onChange,onCr
   </form>
   {message&&<p role="status">{message}</p>}
   {automatic&&continuous&&<p className="muted">不设固定录制时长，下线或手动停止时归档。网络中断恢复后可能产生新文件。</p>}
-  {automatic&&<p className="muted">每分钟检查上线／下线；上线后按最高可用画质录制，下线自动归档并继续等待。手动停止任务会关闭自动录制。</p>}
+  {automatic&&<p className="muted">每分钟检查上线／下线；上线后按最高可用画质录制，下线自动归档并继续等待。停止本场时可选择是否保留下次自动录制。</p>}
   {showAutomation&&models.filter(m=>m.auto_record).map(m=><p key={m.id}>{m.name} · {m.online?'已上线，自动录制已启用':'等待上线'} <button disabled={busy} onClick={async()=>{setBusy(true);try{const r=await fetch('/api/recording-sources/'+m.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto_record:false})});if(!r.ok)throw new Error('关闭失败');await onChange?.();}catch(e){setMessage(e.message);}finally{setBusy(false);}}}>关闭自动录制</button></p>)}
  </section>;
 }

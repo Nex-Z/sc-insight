@@ -5,6 +5,7 @@ export async function recordingSchema(db) {
  max_seconds INTEGER NOT NULL DEFAULT 3600 CHECK(max_seconds BETWEEN 5 AND 21600),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
  ALTER TABLE recording_sources ALTER COLUMN url DROP NOT NULL;
+ ALTER TABLE recording_sources ADD COLUMN IF NOT EXISTS paused_at TIMESTAMPTZ;
  ALTER TABLE recording_sources ADD COLUMN IF NOT EXISTS until_offline BOOLEAN NOT NULL DEFAULT false;
  ALTER TABLE recordings ADD COLUMN IF NOT EXISTS until_offline BOOLEAN NOT NULL DEFAULT false;
  ALTER TABLE recordings ADD COLUMN IF NOT EXISTS directory TEXT;

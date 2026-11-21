@@ -8,6 +8,7 @@ import {Play,Settings2,Star,Download,Trash2} from 'lucide-react';
 import './highlights.css';
 const when=value=>value?new Date(value).toLocaleString('zh-CN'):'—';
 export default function ModelHighlights({model,onChange}){
+ const [saveError,setSaveError]=useState('');
  const [layout,setLayout]=useGalleryLayout();
  const [view,setView]=useState('clips'),[actionBusy,setActionBusy]=useState(false);
  const [deleting,setDeleting]=useState(null),[notice,setNotice]=useState('');
@@ -16,7 +17,7 @@ export default function ModelHighlights({model,onChange}){
   async function load(){try{const r=await fetch(`/api/models/${model.id}/highlights${before?'?before='+before:''}`,{signal:controller.signal});const j=await r.json();if(!r.ok)throw new Error(j.error||'高光读取失败');if(!stopped){setData(j);setError('');}}catch(e){if(!stopped)setError(e.message);}finally{if(!stopped)timer=setTimeout(load,5000);}}
   void load();return()=>{stopped=true;controller.abort();clearTimeout(timer);};
  },[model.id,before,version]);
- async function save(enabled,config=data.config){setBusy(true);setError('');try{const r=await fetch(`/api/models/${model.id}/highlights`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,config})});const j=await r.json();if(!r.ok)throw new Error(j.error||'设置失败');setData(d=>({...d,enabled:j.enabled,config:j.config}));setNotice('设置已保存');if(config===draft)setDraft(null);setVersion(v=>v+1);onChange?.();}catch(e){setError(e.message);}finally{setBusy(false);}}
+ async function save(enabled,config=data.config){setBusy(true);setError('');try{const r=await fetch(`/api/models/${model.id}/highlights`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,config})});const j=await r.json();if(!r.ok)throw new Error(j.error||'设置失败');setData(d=>({...d,enabled:j.enabled,config:j.config}));if(config===draft){setSaveError('');setDraft(null);}setNotice(config===draft?'设置已保存':enabled?'高光录制已开启':'高光录制已关闭');setVersion(v=>v+1);onChange?.();}catch(e){setNotice('');if(config===draft)setSaveError(e.message);else setError(e.message);}finally{setBusy(false);}}
  const playable=h=>['已完成','已中断'].includes(h.status)&&Number(h.bytes)>0;
  const playQueue=(data?.items||[]).filter(playable),playIndex=selected?playQueue.findIndex(h=>h.id===selected.id):-1;
  async function mark(item,patch){setActionBusy(true);setError('');try{const r=await fetch('/api/content/highlight/'+item.id,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});const result=await r.json();if(!r.ok)throw Error(result.error||'操作失败');setData(d=>({...d,items:d.items.map(h=>h.id===item.id?{...h,...patch}:h)}));setSelected(h=>h?.id===item.id?{...h,...patch}:h);setNotice(patch.favorite?'已收藏':'已取消收藏');setVersion(v=>v+1);}catch(e){setError(e.message);}finally{setActionBusy(false);}}
@@ -26,7 +27,7 @@ export default function ModelHighlights({model,onChange}){
   {data?.enabled&&data.state?.error&&<p className="error-banner" role="alert">{data.state.error}</p>}
   {error&&<p className="error-banner" role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
-  {view==='settings'&&data&&<section className="highlights-settings-panel"><h3>录制规则与触发条件</h3><p className="footnote">仅对此主播生效。所有规则修改后统一保存；顶部录制总开关即时生效。</p><HighlightSettings model={model} data={data} busy={busy} save={save} draft={draft} setDraft={setDraft}/></section>}
+  {view==='settings'&&data&&<section className="highlights-settings-panel"><h3>录制规则与触发条件</h3><p className="footnote">仅对此主播生效。所有规则修改后统一保存；顶部录制总开关即时生效。</p><HighlightSettings model={model} data={data} busy={busy} save={save} saveError={saveError} undo={()=>{setDraft(null);setSaveError('');}} draft={draft} setDraft={setDraft}/></section>}
   {data?.triggers?.filter(t=>['pending','starting','failed'].includes(t.status)).map(t=><p className="highlight-explainer" role="status" key={t.id}>{t.reasons.map(r=>r.text).join(' · ')} · {t.status==='failed'?'启动失败，已停止重试':t.status==='starting'?'正在启动录制':'等待重试'} · 已尝试 {t.attempts}/5 次{t.error?' · '+t.error:''}</p>)}
 
   {deleting&&<DeleteMediaDialog item={{...deleting,kind:'highlight',name:model.name}} onClose={()=>setDeleting(null)} onDeleted={result=>{setData(d=>({...d,items:d.items.filter(h=>h.id!==deleting.id)}));setSelected(null);setDeleting(null);setNotice(result.warning||'高光已删除');setVersion(v=>v+1);onChange?.();}}/>}

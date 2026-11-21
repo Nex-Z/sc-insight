@@ -32,7 +32,7 @@ recordingRoutes.post('/recordings/by-target',async(req,res)=>{
     ON CONFLICT(source_id) DO UPDATE SET name=excluded.name RETURNING *`,[source.name,source.modelId,auto?source.status:'public',auto?source.online:true])).rows[0];
   }
   if(auto){
-   await pool.query('INSERT INTO recording_sources(model_id,url,auto_record,max_seconds,until_offline) VALUES($1,NULL,true,$2,$3) ON CONFLICT(model_id) DO UPDATE SET url=NULL,auto_record=true,max_seconds=excluded.max_seconds,until_offline=excluded.until_offline,updated_at=now()',[model.id,seconds,continuous]);
+   await pool.query('INSERT INTO recording_sources(model_id,url,auto_record,max_seconds,until_offline) VALUES($1,NULL,true,$2,$3) ON CONFLICT(model_id) DO UPDATE SET paused_at=NULL,url=NULL,auto_record=true,max_seconds=excluded.max_seconds,until_offline=excluded.until_offline,updated_at=now()',[model.id,seconds,continuous]);
    void autoRecord();
    return res.status(202).json({model_id:model.id,status:'等待上线',auto_record:true});
   }
@@ -46,7 +46,7 @@ recordingRoutes.get('/recording-sources',async(req,res)=>{
 });
 recordingRoutes.patch('/recording-sources/:modelId',async(req,res)=>{
  if(req.body.auto_record!==false)return res.status(400).json({error:'此接口仅用于关闭自动录制'});
- await pool.query('UPDATE recording_sources SET auto_record=false,updated_at=now() WHERE model_id=$1',[req.params.modelId]);
+ await pool.query('UPDATE recording_sources SET paused_at=NULL,auto_record=false,updated_at=now() WHERE model_id=$1',[req.params.modelId]);
  res.json({ok:true});
 });
 recordingRoutes.put('/recording-sources/:modelId',async(req,res)=>{
@@ -56,7 +56,7 @@ recordingRoutes.put('/recording-sources/:modelId',async(req,res)=>{
  if(!(await pool.query('SELECT 1 FROM models WHERE id=$1',[modelId])).rowCount)return res.status(404).json({error:'主播不存在'});
  let value;try{value=req.body.type==='public'?null:url?sourceUrl(url):(await pool.query('SELECT url FROM recording_sources WHERE model_id=$1',[modelId])).rows[0]?.url;if(value===undefined)throw new Error('请填写直播源地址或选择按主播解析');}catch(e){return res.status(400).json({error:e.message});}
  if(typeof until_offline!=='boolean'||(until_offline&&(!auto_record||value!==null)))return res.status(400).json({error:'录到下线仅支持按主播自动录制'});
- await pool.query('INSERT INTO recording_sources(model_id,url,auto_record,max_seconds,until_offline) VALUES($1,$2,$3,$4,$5) ON CONFLICT(model_id) DO UPDATE SET url=excluded.url,auto_record=excluded.auto_record,max_seconds=excluded.max_seconds,until_offline=excluded.until_offline,updated_at=now()',[modelId,value,auto_record,max_seconds,until_offline]);
+ await pool.query('INSERT INTO recording_sources(model_id,url,auto_record,max_seconds,until_offline) VALUES($1,$2,$3,$4,$5) ON CONFLICT(model_id) DO UPDATE SET paused_at=NULL,url=excluded.url,auto_record=excluded.auto_record,max_seconds=excluded.max_seconds,until_offline=excluded.until_offline,updated_at=now()',[modelId,value,auto_record,max_seconds,until_offline]);
  res.json({ok:true});
 });
 recordingRoutes.post('/recording-sources/:modelId/probe',async(req,res)=>{
@@ -68,7 +68,9 @@ recordingRoutes.post('/recording-sources/:modelId/probe',async(req,res)=>{
  }catch(e){res.status(422).json({error:redact(e.message)});}finally{input?.close();}
 });
 recordingRoutes.post('/recordings',async(req,res)=>{try{res.status(201).json(await createRecording(req.body.model_id,req.body.max_seconds));}catch(e){res.status(400).json({error:redact(e.message)});}});
-recordingRoutes.post('/recordings/:id/stop',async(req,res)=>{try{res.json(await stopRecording(req.params.id));}catch(e){res.status(400).json({error:redact(e.message)});}});
+recordingRoutes.post('/recordings/:id/stop',async(req,res)=>{try{const keep=req.body?.keep_auto??false;
+ if(typeof keep!=='boolean')throw new Error('自动录制选项必须是布尔值');
+ res.json(await stopRecording(req.params.id,{disableAuto:!keep,pauseUntilOffline:keep}));}catch(e){res.status(400).json({error:redact(e.message)});}});
 recordingRoutes.get('/recordings/:id/file',async(req,res,next)=>{
  const {rows:[record]}=await pool.query('SELECT * FROM recordings WHERE id=$1',[req.params.id]);if(!record)return res.status(404).json({error:'录像不存在'});
  if(!['已完成','已中断'].includes(record.status))return res.status(409).json({error:'录像尚未归档，请等待完成后播放'});
