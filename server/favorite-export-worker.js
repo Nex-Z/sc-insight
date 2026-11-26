@@ -1,3 +1,4 @@
+import {ACTIVE} from './media.js';
 import {pool} from './db.js';
 import {exportFavorite} from './favorite-export.js';
 import {recordResult} from './favorite-export-history.js';
@@ -13,13 +14,13 @@ const query = `
  LEFT JOIN LATERAL (SELECT status,reason FROM favorite_export_history
   WHERE kind=f.kind AND item_id=f.item_id AND name=m.name AND filename=c.filename
   ORDER BY id DESC LIMIT 1) h ON true
- WHERE f.favorite AND c.status='已完成' AND c.bytes>0
+ WHERE f.favorite AND c.status <> ALL($1::text[])
  ORDER BY f.kind,f.item_id`;
 export function startFavoriteExport(root) {
  let stopped=false,timer,active;
  async function scan(){
   try {
-   const {rows}=await pool.query(query);
+   const {rows}=await pool.query(query,[ACTIVE]);
    for(const item of rows){
     if(stopped) break;
     let status,reason='';

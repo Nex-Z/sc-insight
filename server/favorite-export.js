@@ -12,7 +12,8 @@ export async function exportFavorite(root, item) {
  const destination = path.join(directory, item.filename);
  // Fast skip before copying across mounts. The link below also handles races.
  if (await fs.lstat(destination).catch(error => { if (error.code !== 'ENOENT') throw error; })) return false;
- if (!(await fs.lstat(source)).isFile()) throw Error('源文件无效');
+ const stat=await fs.lstat(source);
+ if (!stat.isFile() || !stat.size) throw Error('没有可导出的非空视频文件');
  try {
   await fs.link(source, destination);
  } catch (error) {
