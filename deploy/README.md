@@ -18,3 +18,5 @@ For migration, stop the old application, back up both databases, restore into th
 ## Moving from the bundled PostgreSQL container
 
 Back up the current Compose configuration and `.env` privately. Stop the app before the final `pg_dump -Fc` so collectors and recorders cannot write during the copy. Restore into a new empty host database using `pg_restore --no-owner --no-acl --role=<app-role>`; compare every table count, data checksums, and sequence state before switching. Update the app connection, start only the app, and verify health plus resumed sampling. Stop the old `sc-insight-db-1` container and disable its automatic restart after acceptance; retain its data directory and dump for rollback. Never overwrite a pre-existing database just because it has the same name. A rollback after new writes requires preserving and reconciling those writes first.
+
+收藏自动导出由主服务每分钟检查一次，默认关闭。设置 FAVORITE_EXPORT_PATH 为宿主机可写目标目录、FAVORITE_EXPORT_DIR=/export 后重建应用容器即可启用。在内容库点击「收藏导出记录」查看处理时间、主播、文件、结果及失败原因。

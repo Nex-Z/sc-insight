@@ -1,3 +1,4 @@
+import FavoriteExportHistory from './FavoriteExportHistory.jsx';
 import ImmersivePlayer from './ImmersivePlayer';
 import {Check} from 'lucide-react';
 import {VideoCard,GalleryLayout,useGalleryLayout,CardFavorite,CardMore} from './VideoGallery';
@@ -69,7 +70,7 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor}){
  }
  const pagination=position=><nav className={`library-pagination library-pagination-${position}`} aria-label={position==='top'?'列表顶部分页':'列表底部分页'}>{offset>0&&<button onClick={()=>page(Math.max(0,offset-24))}>上一页</button>}<span>{feed.data?.total!=null?`共 ${feed.data.total} 条 · 录像 ${feed.data.recordingCount} 条 · 高光 ${feed.data.highlightCount} 条 · 第 ${feed.data.total?Math.floor(offset/24)+1:0} / ${feed.data.totalPages} 页`:`第 ${Math.floor(offset/24)+1} 页 · 本页 ${items.length} 条`}</span>{feed.data?.nextOffset!=null&&<button onClick={()=>page(feed.data.nextOffset)}>下一页</button>}</nav>;
  return <div className="insight-library" ref={library}>
-  <section className="md-section library-browser"><div className="md-section-title"><h2>{model?'主播内容库':'个人内容库'}</h2><span>看完即整理 · 收藏保留，勾选清理</span><GalleryLayout value={layout} onChange={setLayout}/></div>
+  <section className="md-section library-browser"><div className="md-section-title"><h2>{model?'主播内容库':'个人内容库'}</h2><span>看完即整理 · 收藏保留，勾选清理</span>{!model&&<FavoriteExportHistory/>}<GalleryLayout value={layout} onChange={setLayout}/></div>
    {pagination('top')}
    <div className="library-views" aria-label="快捷筛选">{[['','全部'],['unwatched','待看'],['favorite','收藏'],['cleanup','已看未收藏']].map(([v,label])=><button key={v} aria-pressed={filters.view===v} onClick={()=>filter({view:v})}>{label}</button>)}<button aria-pressed={filters.duration==='short'} onClick={()=>filter({duration:filters.duration==='short'?'':'short'})}>不足 1 分钟</button><button aria-pressed={filters.status==='failed'} onClick={()=>filter({status:filters.status==='failed'?'':'failed'})}>失败记录</button></div>
    <div className="insight-filters"><input aria-label="搜索内容" placeholder="搜索主播、标题、标签或触发原因" value={filters.q} onChange={e=>filter({q:e.target.value})}/><select aria-label="内容类型" value={filters.kind} onChange={e=>filter({kind:e.target.value})}><option value="">高光与录像</option><option value="highlight">高光</option><option value="recording">录像</option></select><select aria-label="排序方式" value={filters.sort} onChange={e=>filter({sort:e.target.value})}><option value="newest">最新在前</option><option value="oldest">最早在前</option><option value="largest">文件最大</option><option value="longest">时长最长</option></select><button onClick={()=>filter(defaults)}>重置筛选</button></div>

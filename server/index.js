@@ -1,3 +1,5 @@
+import {exportHistorySchema} from './favorite-export-history.js';
+import {startFavoriteExport} from './favorite-export-worker.js';
 import {startGoalMonitor,stopGoalMonitor} from './goal-monitor.js';
 import {highlightSchema} from './highlight-schema.js';
 import {insightSchema} from './insight-schema.js';
@@ -28,6 +30,12 @@ import {browserRoutes} from './browser-routes.js';
 import {browserCapture} from './browser-capture.js';
 const app=express();app.use(express.json({limit:'64kb'}));
 app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin){const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)return res.status(403).json({error:'不允许跨站写入'});}next();});
+app.get('/api/favorite-export-history',async(req,res)=>{
+ const before=req.query.before||'9223372036854775807';
+ if(!/^[1-9][0-9]{0,18}$/.test(before)||BigInt(before)>9223372036854775807n)return res.status(400).json({error:'无效分页参数'});
+ const {rows}=await pool.query('SELECT id,time,name,filename,status,reason FROM favorite_export_history WHERE id<$1 ORDER BY id DESC LIMIT 26',[before]);
+ res.json({items:rows.slice(0,25),more:rows.length>25});
+});
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,worker:workerState(),database:databaseState()});}catch{res.status(503).json({ok:false});}});
 app.use('/api/browser-capture',browserRoutes);
 app.use('/api',proxyRoutes);
@@ -72,6 +80,8 @@ app.delete('/api/rules/:id',async(req,res)=>{const r=await pool.query('DELETE FR
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');app.use(express.static(path.join(root,'dist')));app.get('/{*path}',(req,res)=>res.sendFile(path.join(root,'dist/index.html')));
 app.use((err,req,res,next)=>{console.error(err.message);res.status(500).json({error:'操作失败，请检查数据库或采集服务。',detail:err.message});});
 await pool.query(chatSchema);await pool.query(highlightSchema);await pool.query(insightSchema);await loadProxy();await startWorker();
+await pool.query(exportHistorySchema);
+const stopFavoriteExport=startFavoriteExport(process.env.FAVORITE_EXPORT_DIR);
 const server=app.listen(Number(process.env.PORT||3010),process.env.HOST||'127.0.0.1',()=>console.log('SC Insight http://127.0.0.1:3010'));
 await loadPolling();await startChatMonitor();await startHighlights();await startGoalMonitor();await startProfileMonitor();let lastGeneral=0,lastTracked=0,lastAuto=0;const tick=()=>{const now=Date.now(),c=getPolling();if(now-lastGeneral>=c.generalSeconds*1000){lastGeneral=now;void collect().catch(e=>console.error('Collector:',e.message));}if(now-lastTracked>=5000){lastTracked=now;void collectTracked();}if(now-lastAuto>=60000){lastAuto=now;void autoRecord().catch(e=>console.error('Auto recorder:',e.message));}};tick();const timer=setInterval(tick,1000);
-let shuttingDown=false;async function shutdown(){if(shuttingDown)return;shuttingDown=true;clearInterval(timer);server.close();await stopTracked();await stopProfileMonitor();await stopGoalMonitor();await stopHighlights();await stopChatMonitor();await browserCapture.disconnect();await shutdownWorker();await closeDatabase();process.exit();}process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
+let shuttingDown=false;async function shutdown(){if(shuttingDown)return;shuttingDown=true;clearInterval(timer);server.close();await stopTracked();await stopProfileMonitor();await stopGoalMonitor();await stopHighlights();await stopChatMonitor();await browserCapture.disconnect();await shutdownWorker();await stopFavoriteExport();await closeDatabase();process.exit();}process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
