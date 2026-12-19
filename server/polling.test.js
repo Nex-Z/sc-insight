@@ -19,3 +19,23 @@ test('room HTTP failure never becomes offline; missing search does not hide conf
 test('highlight sampling automatically accelerates only enabled models and restores configured cadence',()=>{
  const m={highlight_active:true};assert.equal(trackedInterval(m,60),5);assert.equal(trackedInterval(m,3600),5);m.highlight_active=false;assert.equal(trackedInterval(m,60),60);assert.equal(trackedInterval({},15),15);
 });
+
+test('offline sampling backs off even for highlights, unknown and online stay responsive',()=>{
+ assert.equal(trackedInterval({online:false,highlight_active:true},5),300);
+ assert.equal(trackedInterval({online:false},600),600);
+ assert.equal(trackedInterval({online:true,highlight_active:true},5),5);
+ assert.equal(trackedInterval({online:null,highlight_active:true},5),5);
+});
+import {makeRoomFetcher} from './shared-room.js';
+test('public cam reads share bytes, expire, and never retain errors or non-cam requests',async()=>{
+ const url='https://stripchat.com/api/front/v2/models/7/cam';
+ let calls=0;
+ const get=makeRoomFetcher(async()=>new Response(String(++calls),{status:calls===1?503:200}),100);
+ assert.equal((await get(url)).status,503);
+ const a=await Promise.all([get(url),get(url)]);
+ assert.deepEqual(await Promise.all(a.map(r=>r.text())),['2','2']);
+ assert.equal(await (await get(url+'/extra')).text(),'3');
+ assert.equal(await (await get(url+'/extra')).text(),'4');
+ await new Promise(resolve=>setTimeout(resolve,120));
+ assert.equal(await (await get(url)).text(),'5');
+});

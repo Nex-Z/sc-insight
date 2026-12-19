@@ -13,7 +13,7 @@ function apply(value){
  const previous=dispatcher;current=value;
  if(value.enabled){process.env.HTTP_PROXY=value.url;process.env.HTTPS_PROXY=value.url;}else{delete process.env.HTTP_PROXY;delete process.env.HTTPS_PROXY;delete process.env.http_proxy;delete process.env.https_proxy;}
  process.env.NO_PROXY='localhost,127.0.0.1,::1,db';
- dispatcher=value.enabled?new EnvHttpProxyAgent({httpProxy:value.url,httpsProxy:value.url,noProxy:process.env.NO_PROXY}):new Agent();setGlobalDispatcher(dispatcher);if(previous)void previous.close().catch(()=>{});
+ dispatcher=value.enabled?new EnvHttpProxyAgent({keepAliveTimeout:30000,httpProxy:value.url,httpsProxy:value.url,noProxy:process.env.NO_PROXY}):new Agent();setGlobalDispatcher(dispatcher);if(previous)void previous.close().catch(()=>{});
 }
 export async function loadProxy(){const r=await pool.query("SELECT value FROM settings WHERE key='network_proxy'");if(r.rowCount)apply(validateProxy(r.rows[0].value));}
 export const proxyRoutes=express.Router();

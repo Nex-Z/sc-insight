@@ -11,7 +11,7 @@ let config={trackedSeconds:5,generalSeconds:60};
 export const pollingState={running:false,lastFinished:null,error:null,count:0,failed:0};
 export const getPolling=()=>({...config,historySeconds:60,tracked:pollingState});
 export async function trackedSnapshot(model,{search=searchOfficialModels,inspect=inspectRoomState}={}){
- const [room,result]=await Promise.all([inspect(model),search(model.name).catch(()=>null)]);
+ const [room,result]=await Promise.all([inspect(model),search(model.name,{trackedId:model.source_id}).catch(()=>null)]);
  if(String(room.modelId)!==String(model.source_id))throw new Error('主播身份不匹配');
  if(room.status==='accountUnavailable')return {viewers:0,online:false,room_status:room.status,room_details:room};
  const found=result?.models.find(m=>m.source_id===model.source_id&&m.name.toLowerCase()===model.name.toLowerCase());
@@ -19,11 +19,11 @@ export async function trackedSnapshot(model,{search=searchOfficialModels,inspect
 }
 export async function loadPolling(){const r=await pool.query("SELECT value FROM settings WHERE key='polling'");if(r.rows[0])config=validatePolling(r.rows[0].value);}
 export async function savePolling(value){const next=validatePolling(value);await pool.query("INSERT INTO settings(key,value) VALUES('polling',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value",[next]);config=next;return getPolling();}
-export const trackedInterval=(model,seconds)=>model.highlight_active?5:seconds;
+export const trackedInterval=(model,seconds)=>model.online===false?Math.max(300,seconds):model.highlight_active?5:seconds;
 const lastAttempts=new Map();
 const history=new ObservationBuffer();let stopped=false;
 export const recentTrackedObservations=(modelId,rows)=>history.recent(modelId,rows);
-export function currentTrackedModel(model){const sample=history.current(model.id);if(!sample)return model;return {...model,viewers:sample.viewers??model.viewers,online:sample.online,room_status:sample.room_status,room_details:sample.room_details,growth:sample.growth,last_seen_at:sample.observed_at,fresh:Date.now()-+new Date(sample.observed_at)<=Math.max(20,config.trackedSeconds*3)*1000};}
+export function currentTrackedModel(model){const sample=history.current(model.id);if(!sample)return model;return {...model,viewers:sample.viewers??model.viewers,online:sample.online,room_status:sample.room_status,room_details:sample.room_details,growth:sample.growth,last_seen_at:sample.observed_at,fresh:Date.now()-+new Date(sample.observed_at)<=(sample.online===false?Math.max(300,config.trackedSeconds)+20:Math.max(20,config.trackedSeconds*3))*1000};}
 
 async function persistTracked(modelId){
  const pending=history.pending(modelId);if(!pending.length)return;

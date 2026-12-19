@@ -7,4 +7,4 @@ export function goalCheckpoint(previous,goal,now,nearPercent,checkpointMs=30000)
   meaningful(result.state)!==meaningful(previous.savedState)||now-previous.savedAt>=checkpointMs;
  return {result,persist};
 }
-export function goalInterval(model){return model.online===false?120000:5000;}
+export function goalInterval(model){return model.online===false?300000:5000;}

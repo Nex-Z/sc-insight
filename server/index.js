@@ -1,3 +1,4 @@
+import './sc-count.mjs';
 import {exportHistorySchema} from './favorite-export-history.js';
 import {startFavoriteExport} from './favorite-export-worker.js';
 import {startGoalMonitor,stopGoalMonitor} from './goal-monitor.js';

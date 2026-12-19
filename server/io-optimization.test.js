@@ -29,7 +29,7 @@ test('unchanged goal checkpoints reduce writes without losing live continuity or
  assert.deepEqual(gap.result.signals,[]);
  const failed=goalCheckpoint({...previous,state:{...previous.state,available:false},error:'offline'},{description:'goal',target:100,spent:100},60000,1);
  assert.deepEqual(failed.result.signals,[]);assert.equal(failed.persist,true);
- assert.equal(goalInterval({online:false}),120000);assert.equal(goalInterval({online:true}),5000);
+ assert.equal(goalInterval({online:false}),300000);assert.equal(goalInterval({online:true}),5000);
 });
 
 test('chat batch keeps receive timestamps and flushes tips and shutdown immediately',async()=>{

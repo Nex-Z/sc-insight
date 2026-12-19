@@ -35,3 +35,35 @@ test('empty results are distinct from HTTP or schema errors; blank queries never
  await assert.rejects(searchOfficialModels('x',{fetcher:async()=>Response.json({})}),/结构/);
  await assert.rejects(searchOfficialModels(' ',{fetcher:()=>assert.fail('must not fetch')}));
 });
+
+test('tracked searches use one exact match and retain the full manual search',async()=>{
+ const limits=[];
+ const fetcher=async url=>{
+  limits.push(url.searchParams.get('limit'));
+  return Response.json({groups:{username:{totalCount:2,models:[{id:42,username:'Alice',viewersCount:31}]}}});
+ };
+ const result=await searchOfficialModels('alice',{fetcher,trackedId:'42'});
+ assert.equal(result.models[0].viewers,31);
+ await searchOfficialModels('alice',{fetcher});
+ assert.deepEqual(limits,['1','100']);
+});
+test('wrong identity or missing viewer count retries with full search',async()=>{
+ for(const first of [{id:17,username:'alice',viewersCount:5},{id:42,username:'other',viewersCount:5},{id:42,username:'alice'}]){
+  const limits=[];
+  const fetcher=async url=>{
+   limits.push(url.searchParams.get('limit'));
+   return Response.json({groups:{username:{totalCount:2,models:[limits.length===1?first:{id:42,username:'alice',viewersCount:12}]}}});
+  };
+  const result=await searchOfficialModels('alice',{fetcher,trackedId:'42'});
+  assert.equal(result.models[0].viewers,12);
+  assert.deepEqual(limits,['1','100']);
+ }
+});
+test('forwarded tracked search uses full prefix results',async()=>{
+ const limits=[];
+ await searchOfficialModels('alice',{trackedId:'42',fetcher:async url=>{
+  limits.push(url.searchParams.get('limit'));
+  return Response.json(limits.length===1?{groups:null,fw:true}:{groups:{username:{totalCount:0,models:[]}}});
+ }});
+ assert.deepEqual(limits,['1','100']);
+});

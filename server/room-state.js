@@ -1,6 +1,7 @@
+import {roomFetch} from './shared-room.js';
 import {classifyRoom} from '../src/room-state.js';
 import {publicIdentity} from './public-info.js';
-export async function inspectRoomState(model,{fetcher=fetch}={}){
+export async function inspectRoomState(model,{fetcher=roomFetch}={}){
  if(!/^\d+$/.test(String(model.source_id)))throw new Error('主播平台 ID 无效');
  const r=await fetcher(`https://stripchat.com/api/front/v2/models/${model.source_id}/cam`,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});
  if(!r.ok)throw new Error(`房间状态查询失败（HTTP ${r.status}），不视为离线`);

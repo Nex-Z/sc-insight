@@ -1,3 +1,4 @@
+import {roomFetch} from './shared-room.js';
 const text=(v,max=2000)=>typeof v==='string'?v.slice(0,max):'';
 const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
 const list=v=>Array.isArray(v)?v:[];
@@ -32,7 +33,7 @@ export function normalizeProfile(u,profile,menu,reviews,albums){
  reviews:reviews?{total:number(reviews.total),items:list(reviews.items).slice(0,20).map(r=>({id:String(r.id),author:text(r.userUsername,80)||'匿名用户',score:number(r.score),text:text(r.description,4000),at:text(r.ratedAt,40)}))}:null,
  albums:albums?{total:number(albums.totalItems),items:list(albums.albums).slice(0,40).filter(a=>!a.isDeleted&&a.accessMode==='free'&&a.cost===0&&!a.minFanClubTier).map(a=>({id:String(a.id),name:text(a.name,120),count:number(a.photosCount),photos:list(a.photos).filter(p=>p.status==='approved'&&!p.isDeleted&&!p.isHidden&&!p.isUnderPreModeration).slice(0,50).map(p=>({id:String(p.id),url:photoUrl(p.urlThumb||p.urlPreview),fullUrl:photoUrl(p.url)})).filter(p=>p.url)}))}:null};
 }
-export function createPublicInfo({fetcher=fetch,now=Date.now}={}){
+export function createPublicInfo({fetcher=roomFetch,now=Date.now}={}){
  const cache=new Map(),pending=new Map();
  async function request(path,ttl=10000){
   const hit=cache.get(path);if(hit&&now()-hit.at<ttl)return hit.value;
