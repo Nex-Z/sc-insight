@@ -1,4 +1,5 @@
 import {highlightWake,enqueueLiveTips} from './highlight-triggers.js';
+import {isThrottled} from './throttle.js';
 import {pool} from './db.js';
 import {connectLiveChat} from './live-chat.js';
 import {createMessageBuffer} from './message-buffer.js';
@@ -43,7 +44,7 @@ export function currentChatCoverage(modelId,rows){return withLiveCoverage(rows,c
 async function stopClient(id,reason){const c=clients.get(id);if(!c)return;clients.delete(id);c.stopped=true;c.close?.();await c.queue;await c.messages.close().catch(()=>{});if(c.coverage)await pool.query('UPDATE chat_coverage SET last_seen=$3,ended_at=$3,reason=$2 WHERE id=$1 AND ended_at IS NULL',[c.coverage,reason,new Date(c.lastSeen||c.created)]);}
 export function chatMonitorState(){return {active:[...clients].map(([modelId,c])=>({modelId,status:c.status})),retrying:backoff.size};}
 export async function syncChatMonitor(){
- if(running||stopped)return;running=true;
+ if(isThrottled()){for(const id of clients.keys())await stopClient(id,"global_throttle");return;}if(running||stopped)return;running=true;
  try{
  const {rows}=await pool.query("SELECT * FROM models WHERE (favorite OR monitored) AND online AND room_status='public' AND last_seen_at>now()-interval '3 minutes'");
  const wanted=new Set(rows.map(m=>m.id));for(const id of clients.keys())if(!wanted.has(id))await stopClient(id,'room_not_public_or_tracking_disabled');

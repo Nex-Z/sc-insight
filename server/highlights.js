@@ -19,6 +19,7 @@ import {startBuffer,readBuffer,pruneBuffer,stopBuffer,exportBuffer,cleanBuffer} 
 import {mergeHighlightWindow} from './goal-detection.js';
 import {recordingInterruption} from '../src/room-state.js';
 import {inspectRoomState} from './room-state.js';
+import {isThrottled} from './throttle.js';
 
 const jobs=new Map(),states=new Map(),retry=new Map();let timer,lock,inflight,stopped=true;
 const mediaJobs=()=>new Map([...jobs].filter(([,j])=>j.buffer));

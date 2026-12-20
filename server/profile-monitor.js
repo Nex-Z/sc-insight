@@ -1,3 +1,4 @@
+import {isThrottled} from './throttle.js';
 import {pool,lockPool} from './db.js';
 import {createPublicInfo} from './public-info.js';
 import {profileSnapshot} from './insight-logic.js';
@@ -12,7 +13,7 @@ export async function saveProfileSnapshot(db,model,profile,at=new Date()){
  if(changes.length)await db.query(`INSERT INTO events(model_id,title,detail,kind,payload,created_at) VALUES($1,$2,$3,'profile',$4,$5)`,[model.id,model.name+' 更新了公开资料',changes.map(c=>c.label).join('、'),{snapshotId:row.id},at]);
  return {id:row.id,data,changes};
 }
-export function syncProfiles(){
+export function syncProfiles(){if(isThrottled())return Promise.resolve();
  if(stopped)return Promise.resolve();if(inflight)return inflight;
  inflight=(async()=>{
   const {rows}=await pool.query(`SELECT m.* FROM models m LEFT JOIN profile_monitor_state p ON p.model_id=m.id WHERE (m.favorite OR m.monitored) AND (p.attempted_at IS NULL OR p.attempted_at<now()-interval '30 minutes') ORDER BY p.attempted_at NULLS FIRST,m.id LIMIT 20`);

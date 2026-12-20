@@ -29,6 +29,7 @@ import {recordingRoutes} from './recording-routes.js';
 import {startWorker,shutdownWorker,autoRecord,workerState} from './recorder.js';
 import {browserRoutes} from './browser-routes.js';
 import {browserCapture} from './browser-capture.js';
+import {loadThrottle,saveThrottle,throttleState,isThrottled} from './throttle.js';
 const app=express();app.use(express.json({limit:'64kb'}));
 app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin){const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)return res.status(403).json({error:'不允许跨站写入'});}next();});
 app.get('/api/favorite-export-history',async(req,res)=>{
@@ -50,6 +51,8 @@ app.use('/api',engagementRoutes);
 app.use('/api',insightRoutes);
 app.get('/api/polling',(req,res)=>res.json(getPolling()));
 app.put('/api/polling',async(req,res)=>{try{res.json(await savePolling(req.body));}catch(e){res.status(400).json({error:e.message});}});
+app.get('/api/throttle',(req,res)=>res.json(throttleState()));
+app.put('/api/throttle',async(req,res)=>{try{res.json(await saveThrottle(req.body.enabled));}catch(e){res.status(400).json({error:e.message});}});
 app.get('/api/storage',async(req,res)=>res.json(await getStorage()));
 app.put('/api/storage',async(req,res)=>{try{res.json(await saveStorage(req.body.directory));}catch(e){res.status(400).json({error:e.message});}});
 app.get('/api/dashboard',async(req,res)=>res.json(await loadDashboard()));
@@ -60,7 +63,7 @@ app.get('/api/state',async(req,res)=>{
  pool.query("SELECT model_id,count(*)::int AS content_count,count(*) FILTER (WHERE kind='recording')::int AS recording_count,count(*) FILTER (WHERE kind='highlight')::int AS highlight_count FROM (SELECT model_id,'recording' AS kind FROM recordings WHERE NOT preflight_failed UNION ALL SELECT model_id,'highlight' FROM highlights) c WHERE model_id IS NOT NULL GROUP BY model_id")]);
  const counts=new Map(contentCounts.rows.map(c=>[c.model_id,c]));
  const charts=req.query.charts==='0'?{}:await loadDashboard();
- res.json({...charts,unread:unread.rows[0].count,polling:getPolling(),worker:workerState(),models:models.rows.map(currentTrackedModel).map(m=>({...m,content_count:0,recording_count:0,highlight_count:0,...counts.get(m.id),snapshot_url:m.online&&m.room_status==='public'?snapshotHint(m.source_id):null})),rules:rules.rows,recordings:recordings.rows,events:events.rows,collector:runs.rows[0]||null,mode:'live',scope:`公开列表抽样 · 每 ${getPolling().generalSeconds} 秒采集 · 非全站统计`});
+ res.json({...charts,unread:unread.rows[0].count,polling:getPolling(),throttle:throttleState(),worker:workerState(),models:models.rows.map(currentTrackedModel).map(m=>({...m,content_count:0,recording_count:0,highlight_count:0,...counts.get(m.id),snapshot_url:m.online&&m.room_status==='public'?snapshotHint(m.source_id):null})),rules:rules.rows,recordings:recordings.rows,events:events.rows,collector:runs.rows[0]||null,mode:'live',scope:`公开列表抽样 · 每 ${getPolling().generalSeconds} 秒采集 · 非全站统计`});
 });
 app.post('/api/collect',async(req,res)=>{res.json(await collect());});
 app.patch('/api/models/:id',async(req,res)=>{
@@ -84,5 +87,5 @@ await pool.query(chatSchema);await pool.query(highlightSchema);await pool.query(
 await pool.query(exportHistorySchema);
 const stopFavoriteExport=startFavoriteExport(process.env.FAVORITE_EXPORT_DIR);
 const server=app.listen(Number(process.env.PORT||3010),process.env.HOST||'127.0.0.1',()=>console.log('SC Insight http://127.0.0.1:3010'));
-await loadPolling();await startChatMonitor();await startHighlights();await startGoalMonitor();await startProfileMonitor();let lastGeneral=0,lastTracked=0,lastAuto=0;const tick=()=>{const now=Date.now(),c=getPolling();if(now-lastGeneral>=c.generalSeconds*1000){lastGeneral=now;void collect().catch(e=>console.error('Collector:',e.message));}if(now-lastTracked>=5000){lastTracked=now;void collectTracked();}if(now-lastAuto>=60000){lastAuto=now;void autoRecord().catch(e=>console.error('Auto recorder:',e.message));}};tick();const timer=setInterval(tick,1000);
+await loadPolling();await loadThrottle();await startChatMonitor();await startHighlights();await startGoalMonitor();await startProfileMonitor();let lastGeneral=0,lastTracked=0,lastAuto=0;const tick=()=>{const now=Date.now(),c=getPolling();if(!isThrottled()&&now-lastGeneral>=c.generalSeconds*1000){lastGeneral=now;void collect().catch(e=>console.error('Collector:',e.message));}if(!isThrottled()&&now-lastTracked>=5000){lastTracked=now;void collectTracked();}if(!isThrottled()&&now-lastAuto>=60000){lastAuto=now;void autoRecord().catch(e=>console.error('Auto recorder:',e.message));}};tick();const timer=setInterval(tick,1000);
 let shuttingDown=false;async function shutdown(){if(shuttingDown)return;shuttingDown=true;clearInterval(timer);server.close();await stopTracked();await stopProfileMonitor();await stopGoalMonitor();await stopHighlights();await stopChatMonitor();await browserCapture.disconnect();await shutdownWorker();await stopFavoriteExport();await closeDatabase();process.exit();}process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);

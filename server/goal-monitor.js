@@ -1,4 +1,5 @@
 import {enqueueTriggers,highlightWake} from './highlight-triggers.js';
+import {isThrottled} from './throttle.js';
 import {pool,lockPool} from './db.js';
 import {createPublicInfo} from './public-info.js';
 import {observeGoal} from './goal-detection.js';
