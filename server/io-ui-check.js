@@ -8,13 +8,17 @@ const browser=await chromium.launch({channel:'chrome',headless:true});
 try{
  const page=await browser.newPage();await page.clock.install();
  let states=0,charts=0,held,release;const errors=[];page.on('pageerror',e=>errors.push(e.message));
- const views=[];let storage=0,saves=0;
+ const views=[],throttleChanges=[];let storage=0,saves=0;
  const state={models:[],rules:[],recordings:[],events:[],collector:null,unread:0,throttle:{enabled:false},polling:{trackedSeconds:5,generalSeconds:600,tracked:{running:false}},worker:{ready:true},scope:'test'};
  await page.route('**/api/**',async route=>{
   const url=new URL(route.request().url());let body={};
   if(url.pathname==='/api/state'){states++;views.push(url.searchParams.get('view'));assert.equal(url.searchParams.get('charts'),'0');if(held)await new Promise(resolve=>{release=resolve;});body=state;}
   else if(url.pathname==='/api/dashboard'){charts++;body={history:[{time:new Date().toISOString(),value:30}],heatmap:[{day:1,hour:0,value:30}]};}
   else if(url.pathname==='/api/storage'){storage++;body={directory:'/fixture'};}
+  else if(url.pathname==='/api/throttle'&&route.request().method()==='PUT'){
+   const change=route.request().postDataJSON();
+   throttleChanges.push(change);state.throttle={enabled:change.enabled};body=state.throttle;
+  }
   else if(url.pathname==='/api/proxy')body=route.request().method()==='PUT'?route.request().postDataJSON():{enabled:false,url:''};
   else if(url.pathname==='/api/video-route')body={mode:'direct-fallback',proxyEnabled:false};
   else if(url.pathname==='/api/highlights/capacity')body={active:0,waiting:0,concurrency:2};
@@ -26,6 +30,14 @@ try{
  });
  await page.goto(`http://127.0.0.1:${server.address().port}`);
  await page.getByText('采样在线主播',{exact:true}).waitFor({timeout:10000}).catch(e=>{console.log(errors);throw e;});await page.waitForFunction(()=>document.querySelector('.chart-caption'));
+ const banner=page.locator('.global-throttle-banner');
+ const refresh=page.locator('.topbar').getByRole('button',{name:'刷新当前页',exact:true});
+ async function checkNormalMode(){
+  assert.equal(await banner.count(),0);
+  assert.equal(await page.getByText('正常模式',{exact:true}).count(),0);
+  assert.ok(await refresh.isVisible());
+ }
+ await checkNormalMode();
  assert.equal(charts,1);
  await page.clock.fastForward(15000);await page.waitForTimeout(100);
  assert.equal(states,1,'a 5 second collector interval must not reload the whole console');
@@ -76,5 +88,20 @@ try{
  const baseline=charts;
  await page.getByRole('button',{name:'刷新当前页'}).click();await page.waitForTimeout(100);
  assert.equal(charts,baseline+1,'manual refresh includes dashboard charts');
- assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,states,charts,checks:['no overlap','hidden tab pauses','charts only on dashboard','manual refresh','settings draft and save','recording progress']}));
+ await banner.getByText('全局节流中',{exact:true}).waitFor();
+ await banner.getByRole('button',{name:'关闭节流',exact:true}).click();
+ await banner.waitFor({state:'detached'});
+ await checkNormalMode();
+ const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/state');
+ await refresh.click();
+ await refreshed;
+ await page.evaluate(()=>{location.hash='#settings';});
+ const enable=page.getByRole('button',{name:'开启节流模式',exact:true});
+ await enable.waitFor();
+ await checkNormalMode();
+ await enable.click();
+ await banner.getByText('全局节流中',{exact:true}).waitFor();
+ await banner.getByRole('button',{name:'关闭节流',exact:true}).waitFor();
+ assert.deepEqual(throttleChanges,[{enabled:false},{enabled:true}]);
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,states,charts,checks:['no overlap','hidden tab pauses','charts only on dashboard','manual refresh','settings draft and save','recording progress','throttle banner and topbar refresh']}));
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
