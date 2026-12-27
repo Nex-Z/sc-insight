@@ -3,7 +3,9 @@ const retainedWindows=new Map();
 // Render one measured screen at a time; re-observe after growth to fill tall windows.
 export default function useViewportList(total,resetKey){
  const grid=useRef(null),sentinel=useRef(null),batch=useRef(1);
- const [window,setWindow]=useState(()=>({key:resetKey,count:retainedWindows.get(resetKey)||1})),[layout,setLayout]=useState(0);
+ // Only a return to a scrolled entry needs the previous batch of cards.
+ // A new visit starts with one screen, even if this list was once fully read.
+ const [window,setWindow]=useState(()=>({key:resetKey,count:history.state?.scrollY>0?retainedWindows.get(resetKey)||1:1})),[layout,setLayout]=useState(0);
  const count=window.key===resetKey?window.count:1;
  useLayoutEffect(()=>{retainedWindows.set(resetKey,count);if(retainedWindows.size>40)retainedWindows.delete(retainedWindows.keys().next().value);},[resetKey,count]);
  useLayoutEffect(()=>{

@@ -1,0 +1,32 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/insight.css"
+        ],
+        "createdAt": "2026-12-27T13:56:37.247Z",
+        "reason": "Codex review: .insight-feed .is-unread marks unread notifications only and clears when an event is read."
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/style.css"
+        ],
+        "createdAt": "2026-12-27T13:56:37.299Z",
+        "reason": "Codex review: .global-throttle-banner is the persistent operating status indicator. Its green edge turns orange under .active when throttling is enabled."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-27T14:42:11.938Z",
+        "reason": "User confirmed the existing Inter font should be retained and this specific warning ignored."
+      }
+    ]
+  }
+}

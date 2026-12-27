@@ -1,8 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileLiveTarget} from './live-watch.js';
+import {reconcileLiveTarget,inspectAutomaticRoom} from './live-watch.js';
 import {inspectPublicRoom} from './public-source.js';
 import {bestVariant} from './mouflon.js';
+
+test('automatic checks use room JSON and never treat missing evidence as a stop',async()=>{
+ const model={source_id:'123',name:'Alice'};
+ const user={id:123,username:'Alice',status:'public'};
+ let cam={isCamAvailable:true},calls=0;
+ const fetcher=async url=>{
+  calls++;
+  assert.equal(url,'https://stripchat.com/api/front/v2/models/123/cam');
+  return Response.json({user:{user},cam});
+ };
+ const check=()=>inspectAutomaticRoom(model,{fetcher});
+ assert.equal((await check()).live,true);
+ cam={};
+ await assert.rejects(check(),/未知/);
+ user.status='future';
+ await assert.rejects(check(),/未知/);
+ user.status='off';
+ assert.equal((await check()).status,'offline');
+ user.status='private';
+ assert.equal((await check()).live,false);
+ user.id=124;
+ await assert.rejects(check(),/身份/);
+ assert.equal(calls,6);
+});
 
 test('offline waits, online starts once, offline stops, next online starts again',async()=>{
  let live=false,tasks=[],starts=0,stops=0;

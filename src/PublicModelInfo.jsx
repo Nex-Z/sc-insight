@@ -1,12 +1,38 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import {startVisiblePoll} from './visible-poll.js';
 export function usePublicInfo(id,route,interval){
  const [state,setState]=useState({data:null,error:''}),[retry,setRetry]=useState(0);
- useEffect(()=>{let stopped=false,timer;const abort=new AbortController();setState({data:null,error:''});async function load(){try{const r=await fetch(`/api/models/${id}/${route}`,{signal:abort.signal});const data=await r.json();if(!r.ok)throw new Error(data.error||'读取失败');if(!stopped)setState({data,error:'',id});}catch(e){if(!stopped)setState(s=>({...s,error:e.message}));}finally{if(!stopped)timer=setTimeout(load,interval);}}void load();return()=>{stopped=true;abort.abort();clearTimeout(timer);};},[id,route,interval,retry]);return {...state,data:state.id===id?state.data:null,retry:()=>setRetry(v=>v+1)};
+ const cached=useRef(null);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const {signal}=controller;
+  setState({data:null,error:''});
+  async function load(manual){
+   const previous=cached.current;
+   if(!manual&&previous?.id===id&&previous.retry===retry&&Date.now()-previous.time<300000&&
+      (previous.route===route||route==='public-profile?view=background'&&previous.route==='public-profile')){
+    setState({data:previous.data,error:'',id,route});
+    return;
+   }
+   try{
+    const r=await fetch(`/api/models/${id}/${route}`,{signal});
+    const data=await r.json();
+    if(!r.ok)throw new Error(data.error||'读取失败');
+    if(!signal.aborted){
+     if(route.startsWith('public-profile'))cached.current={data,id,route,time:Date.now(),retry};
+     setState({data,error:'',id,route});
+    }
+   }catch(e){if(!signal.aborted)setState(s=>({...s,error:e.message}));}
+  }
+  const stop=startVisiblePoll(load,interval);
+  return()=>{stop();controller.abort();};
+ },[id,route,interval,retry]);
+ return {...state,data:state.id===id&&state.route===route?state.data:null,retry:()=>setRetry(v=>v+1)};
 }
 const n=v=>v==null?'—':v.toLocaleString('zh-CN');
 function ErrorState({error,retry}){return error?<p className="public-info-error" role="status">{error} <button onClick={retry}>重试</button></p>:null;}
 export function LiveRoomInfo({model}){
- const {data,error,retry}=usePublicInfo(model.id,'room-info',15000);
+ const {data,error,retry}=usePublicInfo(model.id,'room-info',30000);
  return <section className="public-room-info" aria-label="直播目标与在线成员"><div className="md-section"><div className="md-section-title"><h2>直播目标</h2>{data?.goal&&<span>TK</span>}</div><ErrorState error={error} retry={retry}/>{data?.goal?<><p className="room-goal-title">{data.goal.description||'本轮目标'}</p><div className="room-goal-numbers"><strong>{n(data.goal.spent)} <small>/ {n(data.goal.target)}</small></strong><span>{data.goal.percent==null?'进度未知':`${data.goal.percent.toFixed(1)}%`}</span></div><progress aria-label="直播目标进度" max={data.goal.target} value={data.goal.spent??undefined}/></>:<p className="muted">{!data?'正在读取…':data.live?'主播未开启目标':'当前没有公开直播目标'}</p>}</div><div className="md-section"><div className="md-section-title"><h2>在线成员</h2>{data?.audience&&<span>可见 {data.audience.members.length}{data.audience.truncated?'+':''} · 游客 {n(data.audience.guests)}</span>}</div><div className="room-members">{data?.audience?.members.map(m=><span key={m.id} className={m.isModel?'room-member is-model':'room-member'}>{m.isModel&&<b>主播</b>}{m.level!=null&&<small>Lv.{m.level}</small>}{m.name}</span>)}{!data?.audience?.members.length&&<p className="muted">{!data?'正在读取…':data.audienceError||(!data.live?'当前不在公开直播':'暂无公开可见成员')}</p>}</div></div></section>;
 }
 const labels={female:'女',male:'男',couple:'双人',trans:'跨性别',bodyTypeAverage:'匀称',bodyTypeSlim:'纤细',bodyTypeAthletic:'健美',bodyTypeCurvy:'丰满',hairColorBrown:'棕色',hairColorBlack:'黑色',hairColorBlond:'金色',hairColorRed:'红色',eyeColorBlack:'黑色',eyeColorBrown:'棕色',eyeColorBlue:'蓝色',eyeColorGreen:'绿色'};

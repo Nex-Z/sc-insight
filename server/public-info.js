@@ -1,4 +1,6 @@
 import {roomFetch} from './shared-room.js';
+import {classifyRoom} from '../src/room-state.js';
+import {rememberSnapshot} from './snapshot-hints.js';
 const text=(v,max=2000)=>typeof v==='string'?v.slice(0,max):'';
 const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
 const list=v=>Array.isArray(v)?v:[];
@@ -36,17 +38,36 @@ export function normalizeProfile(u,profile,menu,reviews,albums){
 export function createPublicInfo({fetcher=roomFetch,now=Date.now}={}){
  const cache=new Map(),pending=new Map();
  async function request(path,ttl=10000){
-  const hit=cache.get(path);if(hit&&now()-hit.at<ttl)return hit.value;
   if(pending.has(path))return pending.get(path);
+  const hit=cache.get(path);if(hit&&ttl>0&&now()-hit.at<ttl)return hit.value;
+  cache.delete(path);
   const promise=(async()=>{const r=await fetcher('https://stripchat.com/api/front'+path,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw Object.assign(new Error(`官网请求失败（HTTP ${r.status}）`),{status:r.status,code:'UPSTREAM_HTTP'});
    const reader=r.body.getReader();let size=0;const chunks=[];try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4*1024*1024)throw new Error('官网响应过大');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}const value=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    if(cache.size>=200)cache.delete(cache.keys().next().value);cache.set(path,{at:now(),value});return value;
   })();pending.set(path,promise);try{return await promise;}finally{pending.delete(path);}
  }
- async function cam(model){if(!/^\d+$/.test(String(model.source_id)))throw new Error('主播平台 ID 无效');const data=await request(`/v2/models/${model.source_id}/cam`);return {data,u:publicIdentity(data,model)};}
+ async function cam(model,{inspect=false}={}){
+  if(!/^\d+$/.test(String(model.source_id)))throw new Error('主播平台 ID 无效');
+  // A tracked check refreshes the goal reader, never the other way around.
+  const data=await request(`/v2/models/${model.source_id}/cam`,inspect?0:10000);
+  return {data,u:publicIdentity(data,model,{allowUnavailable:inspect})};
+ }
  return {
+  async inspect(model,{requireAvailability=false}={}){
+   const {data,u}=await cam(model,{inspect:true});
+   const room=classifyRoom(u,data.cam);
+   if(requireAvailability&&room.status==='public'&&typeof data.cam?.isCamAvailable!=='boolean')
+    throw new Error('直播可用状态未知，保留现有任务');
+   if(room.recordable&&u.snapshotTimestamp)rememberSnapshot(u);
+   const viewersCount=Number.isSafeInteger(u.viewersCount)&&u.viewersCount>=0?u.viewersCount:null;
+   return {...room,modelId:String(u.id),name:u.username||model.name,viewersCount};
+  },
   async goal(model){const {data,u}=await cam(model);return {goal:normalizeGoal(data.cam?.goal,u.status==='public'&&data.cam?.isCamAvailable===true)};},
   async snapshot(model){const {u,data}=await cam(model);return {url:snapshotUrl(u,data.cam)};},
+  async background(model){
+   await cam(model);
+   return {background:normalizeBackground(await request(`/users/${model.source_id}/intros`,300000))};
+  },
   async room(model){const {data,u}=await cam(model);const live=u.status==='public'&&data.cam?.isCamAvailable===true;let audience=null,audienceError=null;if(live)try{audience=normalizeMembers(await request(`/models/${model.source_id}/members`));}catch{audienceError='官网在线名单暂不可用';}
    return {live,goal:normalizeGoal(data.cam?.goal,live),audience,audienceError,updatedAt:new Date(now()).toISOString()};},
   async profile(model){const {u}=await cam(model);const id=model.source_id;const paths=[`/v2/users/${id}/profile`,`/v2/models/${id}/tip-menu/settings`,`/show/v2/models/${id}/reviews?offset=0&limit=20`,`/v2/users/${id}/albums?limit=40`,`/users/${id}/intros`];

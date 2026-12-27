@@ -1,9 +1,24 @@
 import React,{useEffect,useState} from 'react';
+import {startVisiblePoll} from './visible-poll.js';
 const dur=s=>`${(s/3600).toFixed(1)} 小时`;
 const level=(v,mode)=>!v?0:mode==='starts'?Math.min(4,v):v<=3600?1:v<=10800?2:v<=21600?3:4;
-export default function ModelActivity({id}){
+export default function ModelActivity({id,throttled=false}){
  const [data,setData]=useState(null),[error,setError]=useState(''),[mode,setMode]=useState('seconds'),[tip,setTip]=useState('');
- useEffect(()=>{let stopped=false,timer;const abort=new AbortController();setData(null);setTip('');async function load(){try{const r=await fetch(`/api/models/${id}/activity`,{signal:abort.signal});const j=await r.json();if(!r.ok)throw Error(j.error||'活动数据读取失败');if(!stopped){setData(j);setError('');}}catch(e){if(!stopped)setError(e.message);}finally{if(!stopped)timer=setTimeout(load,60000);}}load();return()=>{stopped=true;abort.abort();clearTimeout(timer);};},[id]);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const {signal}=controller;
+  setData(null);setTip('');setError('');
+  async function load(){
+   try{
+    const r=await fetch(`/api/models/${id}/activity`,{signal});
+    const j=await r.json();
+    if(!r.ok)throw Error(j.error||'活动数据读取失败');
+    if(!signal.aborted){setData(j);setError('');}
+   }catch(e){if(!signal.aborted)setError(e.message);}
+  }
+  const stop=startVisiblePoll(load,throttled?0:300000);
+  return()=>{stop();controller.abort();};
+ },[id,throttled]);
  const describe=d=>`${d.day} · ${dur(d.seconds)} · 观察到开播 ${d.starts} 次 · ${d.samples} 次采样${d.partial?` · ${d.partial} 次起点不完整`:''}`;
  const weekday=['一','二','三','四','五','六','日'];
  const leading=data?(new Date(data.daily[0].day+'T00:00:00Z').getUTCDay()+6)%7:0;

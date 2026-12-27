@@ -130,3 +130,10 @@ button{min-height:40px}
 .video-card .video-card-selection .video-card-select:checked{background:#f2254a;border-color:#f2254a}.video-card-selection:has(:checked)>svg{visibility:visible}
 .video-card .video-card-selection .video-card-select:focus-visible{outline:2px solid #ff5a77;outline-offset:3px}
 .video-card-selection:has(:disabled){opacity:.4;cursor:not-allowed}
+
+.app .sidebar{overflow-y:auto;scrollbar-width:thin}
+@media(min-width:701px) and (max-height:970px){
+ .sidebar nav{padding-top:12px}
+ .app .sidebar nav button{min-height:clamp(54px,calc((100vh - 100px)/9),81px);padding-block:5px}
+ .sidebar .side-note{display:none}
+}

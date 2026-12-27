@@ -1,6 +1,14 @@
 const cache=new Map(),loaded=new Map(),images=new Map();
 function trim(map,max=300){if(map.size>=max)map.delete(map.keys().next().value);}
-export async function snapshot(id){const hit=cache.get(id);if(hit&&Date.now()-hit.at<30000)return hit.promise;const promise=fetch(`/api/models/${id}/snapshot`,{signal:AbortSignal.timeout(10000)}).then(async r=>{if(!r.ok)return null;return (await r.json()).url||null;}).catch(()=>null);trim(cache);cache.set(id,{at:Date.now(),promise});return promise;}
+export function snapshot(id,hint){
+ const hit=cache.get(id);
+ // A new frame URL from the model list already answers the snapshot lookup.
+ const freshHint=hint&&hint!==hit?.hint;
+ if(!freshHint&&hit&&Date.now()-hit.at<30000)return hit.promise;
+ const promise=freshHint?Promise.resolve(hint):fetch(`/api/models/${id}/snapshot`,{signal:AbortSignal.timeout(10000)})
+  .then(async r=>r.ok?(await r.json()).url||null:null).catch(()=>null);
+ trim(cache);cache.set(id,{at:Date.now(),promise,hint:hint||hit?.hint});return promise;
+}
 export function loadedSnapshot(id){return loaded.get(id)||null;}
 export function preloadSnapshot(id,url){
  if(!url)return Promise.resolve(null);if(loaded.get(id)===url)return Promise.resolve(url);if(images.has(url))return images.get(url);

@@ -1,11 +1,11 @@
 import {enqueueTriggers,highlightWake} from './highlight-triggers.js';
 import {isThrottled} from './throttle.js';
 import {pool,lockPool} from './db.js';
-import {createPublicInfo} from './public-info.js';
+import {inspectRoomGoal} from './room-state.js';
 import {observeGoal} from './goal-detection.js';
 import {validateHighlightSettings} from './highlight-detection.js';
 import {goalCheckpoint,goalInterval} from './goal-checkpoint.js';
-const info=createPublicInfo();let timer,inflight,stopped=true,lock;
+let timer,inflight,stopped=true,lock;
 const observations=new Map(),attempts=new Map();
 export function currentGoalObservation(modelId){return observations.get(modelId);}
 export async function saveGoalObservation(db,model,goal,now=Date.now(),prepared){
@@ -22,15 +22,15 @@ export async function saveGoalObservation(db,model,goal,now=Date.now(),prepared)
  return result;
 }
 export function syncGoalMonitor(){
- if(stopped)return Promise.resolve();if(inflight)return inflight;
+ if(stopped||isThrottled())return Promise.resolve();if(inflight)return inflight;
  inflight=(async()=>{
   const tracked=await pool.query("SELECT m.*,h.config,h.enabled AS highlight_enabled FROM models m LEFT JOIN highlight_settings h ON h.model_id=m.id WHERE m.favorite OR m.monitored ORDER BY m.id");
   const ids=new Set(tracked.rows.map(m=>m.id));for(const id of observations.keys())if(!ids.has(id))observations.delete(id);for(const id of attempts.keys())if(!ids.has(id))attempts.delete(id);
   const rows=tracked.rows.filter(model=>{const last=attempts.get(model.id);return !last||last.online!==model.online||Date.now()-last.at>=goalInterval(model);});
-  let cursor=0;await Promise.all(Array.from({length:Math.min(4,rows.length)},async()=>{while(cursor<rows.length&&!stopped){const model=rows[cursor++];
+  let cursor=0;await Promise.all(Array.from({length:Math.min(4,rows.length)},async()=>{while(cursor<rows.length&&!stopped&&!isThrottled()){const model=rows[cursor++];
    attempts.set(model.id,{at:Date.now(),online:model.online});
    try{
-    const room=await info.goal(model),now=Date.now();let previous=observations.get(model.id);
+    const room=await inspectRoomGoal(model),now=Date.now();let previous=observations.get(model.id);
     if(!previous?.state){const saved=(await pool.query('SELECT state,error,updated_at FROM goal_monitor_state WHERE model_id=$1',[model.id])).rows[0];if(saved)previous={state:saved.error?{...saved.state,available:false}:saved.state,error:saved.error,savedState:saved.state,savedAt:new Date(saved.updated_at).getTime()};else previous=null;}
     const {result,persist}=goalCheckpoint(previous,room.goal,now,validateHighlightSettings(model.config||{}).goalNearPercent);
     if(persist){const db=await pool.connect();try{await db.query('BEGIN');await saveGoalObservation(db,model,room.goal,now,result);await db.query('COMMIT');}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}}

@@ -1,5 +1,6 @@
 import {sourceUrl} from './media.js';
 import {resolveLivePlaylist} from './live-manifest.js';
+import {fetchVideo} from './video-fetch.js';
 import {advertisedFormat,rewriteMouflon,bestVariant} from './mouflon.js';
 import {classifyRoom} from '../src/room-state.js';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -56,11 +57,11 @@ export async function inspectPublicRoom(name,{fetcher=fetch,wait=delay}={}){
  if(model.status==='public'&&typeof state.viewCam?.isCamAvailable!=='boolean')throw new Error('直播可用状态未知，保留现有任务');
  const room=classifyRoom(model,state.viewCam,'room-page');return {...room,name:model.username,modelId:String(model.id),live:room.recordable};
 }
-export async function resolvePublicSource(name,{fetcher=fetch,wait=delay}={}){
+export async function resolvePublicSource(name,{fetcher=fetch,mediaFetcher=fetcher===fetch?fetchVideo:fetcher,wait=delay}={}){
  if(typeof name!=='string'||! /^[\w-]{1,80}$/.test(name))throw new Error('主播名称无效');
  const pageUrl=`https://stripchat.com/${encodeURIComponent(name)}`;
  const source=sourceFromState(await readRoomPage(pageUrl,fetcher,wait),name);
- const manifestResponse=await fetcher(source.url,{headers:{Referer:pageUrl,Accept:'application/vnd.apple.mpegurl'},signal:AbortSignal.timeout(15000)});
+ const manifestResponse=await mediaFetcher(source.url,{manifest:true,headers:{Referer:pageUrl,Accept:'application/vnd.apple.mpegurl'},signal:AbortSignal.timeout(15000)});
  if(!manifestResponse.ok)throw new Error(`主清单请求失败（HTTP ${manifestResponse.status}）`);
  const manifest=await readBounded(manifestResponse,512*1024);
  if(!manifest.trimStart().startsWith('#EXTM3U'))throw new Error('返回内容不是有效 HLS');
@@ -72,12 +73,13 @@ export async function resolvePublicSource(name,{fetcher=fetch,wait=delay}={}){
    const variant=new URL(bestVariant(manifest,manifestResponse.url||source.url));
    variant.searchParams.set('psch',format.scheme);variant.searchParams.set('pkey',format.id);
    variant.searchParams.set('playlistType','lowLatency');
-   const response=await fetcher(variant.href,{headers:{Referer:pageUrl},signal:AbortSignal.timeout(15000)});
+   const response=await mediaFetcher(variant.href,{manifest:true,headers:{Referer:pageUrl},signal:AbortSignal.timeout(15000)});
    if(!response.ok)throw new Error(`直播清单请求失败（HTTP ${response.status}）`);
    rewriteMouflon(await readBounded(response,512*1024),format,response.url||variant.href);
    return {...source,url:variant.href,pageUrl,formatId:format.id,transport:'http',status:'resolved',recordable:false,reason:'已解析真实直播分片，开录前将验证媒体轨道',resolvedAt:new Date().toISOString()};
   }
  }
- if(!customManifest)source.url=await resolveLivePlaylist(source.url,{Referer:pageUrl,Accept:'application/vnd.apple.mpegurl'},{fetcher});
+ if(!customManifest)source.url=await resolveLivePlaylist(source.url,{Referer:pageUrl,Accept:'application/vnd.apple.mpegurl'},
+  {fetcher:mediaFetcher,initial:{body:manifest,url:manifestResponse.url||source.url}});
  return {...source,pageUrl,transport:'http',status:customManifest?'unsupported_manifest':'resolved',recordable:false,reason:customManifest?'当前 HTTP 适配器尚不支持此自定义分片格式，未启动录制':'已解析主清单，尚需媒体探测',resolvedAt:new Date().toISOString()};
 }

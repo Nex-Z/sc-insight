@@ -2,6 +2,7 @@ import {Agent,EnvHttpProxyAgent,setGlobalDispatcher} from 'undici';
 import {pool} from './db.js';
 import express from 'express';
 let current={enabled:false,url:''},dispatcher;
+export const proxyEnabled=()=>current.enabled;
 export function validateProxy(value){
  if(typeof value?.enabled!=='boolean')throw Error('请选择是否启用代理');
  const url=String(value.url||'').trim();if(!value.enabled)return {enabled:false,url};

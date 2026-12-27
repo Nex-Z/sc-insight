@@ -5,7 +5,7 @@ import React,{useState,useRef,useEffect} from 'react';
 import {filterDirectory} from './directory-filters.js';
 const regionNames=new Intl.DisplayNames(['zh-CN'],{type:'region'});
 function regionLabel(code){try{return code==='未知'?code:regionNames.of(code.toUpperCase())||code;}catch{return code;}}
-export default function ModelDirectory({mode,models,Card,cardProps,onResults,initialQuery='',onDiscover}){
+export default function ModelDirectory({mode,models,countries:knownCountries,Card,cardProps,onResults,initialQuery='',onDiscover}){
  const discover=mode==='discover';
  const [filters,setFilters]=useRouteValues({q:'',online:'all',sort:'viewers',region:'all',group:'all',min:'',max:''});
  const {q:query,online,sort,region,group,min,max}=filters;
@@ -24,8 +24,8 @@ export default function ModelDirectory({mode,models,Card,cardProps,onResults,ini
   }catch(e){if(!controller.signal.aborted)setError(e.message);}finally{if(!controller.signal.aborted)setBusy(false);}
  }
  const options={online,sort,region,group,min,max};
- const rows=filterDirectory((discover?(result?.models||[]).map(m=>{const local=models.find(x=>x.id===m.id);return {...m,favorite:local?.favorite??m.favorite,monitored:local?.monitored??m.monitored};}):models.filter(m=>m.favorite&&m.name.toLowerCase().includes(query.trim().toLowerCase()))),options||{});
- const countries=[...new Set([...(discover?models:models.filter(m=>m.favorite)),...(result?.models||[])].map(m=>m.country).filter(Boolean))].sort();
+ const rows=filterDirectory((discover?(result?.models||[]).map(m=>{const local=models.find(x=>x.id===m.id);return {...m,favorite:local?.favorite??(knownCountries?false:m.favorite),monitored:local?.monitored??(knownCountries?false:m.monitored)};}):models.filter(m=>m.favorite&&m.name.toLowerCase().includes(query.trim().toLowerCase()))),options||{});
+ const countries=[...new Set([...(discover&&knownCountries?knownCountries:models.filter(m=>discover||m.favorite).map(m=>m.country)),...(result?.models||[]).map(m=>m.country)].filter(Boolean))].sort();
  function reset(){request.current?.abort();setBusy(false);setError('');setQuery('');setOnline('all');setSort('viewers');setRegion('all');setGroup('all');setMin('');setMax('');if(discover)setResult(null);}
  const resetKey=JSON.stringify([mode,discover?result:null,...(!discover?[query,online,sort,region,group,min,max]:[])]);
  const viewport=useViewportList(rows.length,resetKey);

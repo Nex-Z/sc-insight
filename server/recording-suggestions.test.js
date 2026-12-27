@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {DatabaseSync} from 'node:sqlite';
+import express from 'express';
+import {pool} from './db.js';
+import {modelSearchRoutes} from './model-search-routes.js';
+
+test('recording suggestions search only the local catalog and return at most 30 identifiers',async t=>{
+ const db=new DatabaseSync(':memory:');
+ t.after(()=>db.close());
+ db.function('strpos',(s,q)=>s==null?null:s.indexOf(q)+1);
+ db.exec('CREATE TABLE models(id INTEGER PRIMARY KEY,name TEXT,source_id TEXT,favorite BOOLEAN,monitored BOOLEAN,online BOOLEAN,note TEXT)');
+ const insert=db.prepare("INSERT INTO models VALUES(?,?,?,?,?,true,'private')");
+ for(let i=1;i<=40;i++)insert.run(i,'demo'+i,String(9000+i),0,0);
+ insert.run(41,'Alpha_Beta','98765',1,0);
+ insert.run(42,'AlphaXBeta','87654',0,1);
+ const queries=[];
+ t.mock.method(pool,'query',async(sql,args)=>{
+  queries.push(args);
+  return {rows:db.prepare(sql).all({'$1':args[0]})};
+ });
+ const app=express();
+ app.use('/api',modelSearchRoutes);
+ const server=app.listen(0,'127.0.0.1');
+ await once(server,'listening');
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const read=query=>fetch(`http://127.0.0.1:${server.address().port}/api/models/recording-suggestions${query}`);
+ const first=await read('');
+ assert.equal(first.status,200);
+ const {models}=await first.json();
+ assert.equal(models.length,30);
+ assert.deepEqual(models.slice(0,2).map(m=>m.id).sort(),[41,42]);
+ const matching=await (await read('?q=%20pha_B%20')).json();
+ assert.deepEqual(matching.models,[{id:41,name:'Alpha_Beta',source_id:'98765'}]);
+ assert.deepEqual((await (await read('?q=876')).json()).models.map(m=>m.id).sort(),[41,42]);
+ assert.deepEqual((await (await read('?q=9001')).json()).models.map(m=>m.id),[1]);
+ assert.equal((await read('?q=ab&q=cd')).status,400);
+ assert.equal((await read('?q='+'a'.repeat(81))).status,400);
+ assert.deepEqual(queries,[[''],['pha_B'],['876'],['9001']]);
+});

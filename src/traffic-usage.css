@@ -1,0 +1,88 @@
+.traffic-usage{
+ --direct:#46ceb7;--proxy:#b49df9;--secondary:#adb9c0;
+ container-type:inline-size;font-variant-numeric:tabular-nums;
+}
+.traffic-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.traffic-usage header,.traffic-meta,.traffic-error{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.traffic-usage h2{margin:0;font-size:16px;font-weight:600}
+.traffic-usage .panel{padding:20px}
+.traffic-summary header time,.traffic-meta,.traffic-usage footer{font-size:13px;color:var(--secondary)}
+.traffic-summary>strong{display:block;font-size:30px;font-weight:600;line-height:1.4;margin:8px 0}
+.traffic-bar{height:6px;display:flex;overflow:hidden;border-radius:3px;background:#2b3438}
+.traffic-bar i:first-child,.traffic-direct::before{background:var(--direct)}
+.traffic-bar i:last-child,.traffic-proxy::before{background:var(--proxy)}
+.traffic-route{display:inline-flex;align-items:center;gap:7px;color:#e8ebef}
+.traffic-route::before{content:"";width:8px;height:8px;border-radius:50%}
+.traffic-usage table{font-size:14px}
+.traffic-usage th,.traffic-usage td{padding:12px 0;vertical-align:middle}
+.traffic-usage th{color:var(--secondary)}
+.traffic-usage tbody tr:last-child th,.traffic-usage tbody tr:last-child td{border:0}
+.traffic-summary table{margin-top:10px}
+.traffic-summary table :is(th,td):not(:first-child){text-align:right}
+.traffic-summary thead th{font-size:13px}
+.traffic-summary tbody th,.traffic-summary tbody td{padding:10px 0}
+.traffic-summary tbody tr:last-child :is(th,td){padding-bottom:0}
+.traffic-summary tbody td:last-child{font-weight:600}
+.traffic-meta{line-height:1.7;margin:14px 2px;gap:4px 18px}
+.traffic-usage footer{line-height:1.75;margin:16px 2px 0}
+.traffic-usage footer p{margin:0}
+.traffic-error{padding:12px;border:1px solid #683341;color:var(--danger);margin-bottom:14px;overflow-wrap:anywhere}
+.traffic-blank{display:grid;place-items:center;min-height:130px;margin:0;color:var(--secondary)}
+.traffic-tabs,.traffic-month{display:flex;align-items:center;gap:8px}
+.traffic-tabs button{background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--secondary);font-size:16px}
+.traffic-tabs button[aria-pressed=true]{color:#fff;border-color:var(--red);font-weight:600}
+.traffic-tabs button:hover{color:white}
+.traffic-month select{min-width:126px}
+.traffic-history header{margin-bottom:10px}
+.traffic-table{table-layout:fixed}
+.traffic-table thead th{font-size:13px}
+.traffic-table thead th:first-child{width:18%}
+.traffic-table thead th:nth-child(2){width:24%}
+.traffic-table thead .traffic-route{margin-right:3px}
+.traffic-table td.traffic-total{padding-right:clamp(24px,4cqw,64px);font-weight:600}
+.traffic-total .traffic-bar{margin-top:6px}
+.traffic-pair>.traffic-route{display:none}
+.traffic-pair strong{display:block;font-weight:600;font-size:14px}
+.traffic-directions{display:flex;flex-wrap:wrap;gap:3px 14px;margin-top:5px;font-size:12px;color:var(--secondary)}
+.traffic-directions>span{display:inline-flex;align-items:center;gap:3px}
+.traffic-table tbody th{color:#dce2e6}
+.traffic-table time+small{color:var(--secondary);margin-left:8px}
+.traffic-table button{border:0;padding:0;background:none;color:var(--link);gap:4px}
+.traffic-table button:hover{text-decoration:underline}
+.traffic-table tbody tr:hover{background:#ffffff04}
+@container (max-width:880px){
+ .traffic-usage .panel{padding:15px}
+ .traffic-usage table{font-size:13px}
+ .traffic-overview{gap:12px}
+ .traffic-summary>strong{font-size:26px}
+ .traffic-table thead th:first-child{width:21%}
+ .traffic-table thead th:nth-child(2){width:21%}
+ .traffic-directions{gap:3px 8px}
+}
+@container (max-width:680px){
+ .traffic-overview{grid-template-columns:1fr}
+ .traffic-summary>strong{font-size:24px}
+ .traffic-meta,.traffic-usage footer{font-size:12px}
+}
+@container (max-width:580px){
+ .traffic-usage .panel{padding:12px}
+ .traffic-history header{margin:0}
+ .traffic-month select{min-width:0;padding:8px 6px}
+ .traffic-tabs button,.traffic-month button{padding:8px 10px;font-size:14px}
+ .traffic-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .traffic-table tbody,.traffic-table{display:block}
+ .traffic-table tbody tr{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;padding:16px 0;border-bottom:1px solid var(--border)}
+ .traffic-table tbody tr:last-child{padding-bottom:0;border:0}
+ .traffic-table tbody :is(td,th),.traffic-table td.traffic-total{padding:0;border:none}
+ .traffic-table .traffic-total{text-align:right}
+ .traffic-table .traffic-bar{max-width:170px;margin-left:auto}
+ .traffic-table .traffic-pair{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;align-items:center;text-align:right}
+ .traffic-pair>.traffic-route{display:inline-flex;grid-row:1/3}
+ .traffic-directions{grid-column:2;justify-content:flex-end;column-gap:14px}
+}
+@container (max-width:340px){
+ .traffic-usage table,.traffic-summary thead th{font-size:12px}
+ .traffic-route{gap:4px}
+ .traffic-tabs,.traffic-month{gap:2px}
+ .traffic-history header{gap:8px}
+}

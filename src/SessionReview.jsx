@@ -1,8 +1,9 @@
 import React,{useState} from 'react';
 import {useInsight,when,number,hours} from './insight-api.js';
 import {ContentEditor} from './ContentLibrary.jsx';
-export default function SessionReview({model,sessionId}){
- const {data,error}=useInsight(`/models/${model.id}/sessions/${sessionId}`,10000),[selected,setSelected]=useState(null),[notice,setNotice]=useState('');
+const sessionInterval=data=>data?.session?.ended_at?0:30000;
+export default function SessionReview({model,sessionId,throttled=false}){
+ const {data,error}=useInsight(`/models/${model.id}/sessions/${sessionId}`,throttled?0:sessionInterval),[selected,setSelected]=useState(null),[notice,setNotice]=useState('');
  if(!data)return <section className="md-section"><p role={error?'alert':'status'}>{error||'正在读取场次回顾…'}</p></section>;
  const s=data.session,lo=Date.parse(s.first_seen),hi=Date.parse(s.ended_at||s.last_seen),span=Math.max(1,hi-lo),x=t=>Math.max(0,Math.min(900,(Date.parse(t)-lo)/span*900)),max=Math.max(1,...data.points.map(p=>p.viewers||0));
  let path='',previous=null;for(const p of data.points){if(p.viewers==null||p.gap){previous=null;continue;}const join=previous&&Date.parse(p.time)-Date.parse(previous.time)<=90000;path+=`${join?'L':'M'}${x(p.time)},${145-p.viewers/max*130} `;previous=p;}

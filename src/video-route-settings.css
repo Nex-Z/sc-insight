@@ -1,0 +1,9 @@
+.video-route-settings p,.video-route-settings small{color:var(--muted)}
+.video-route-settings p{font-size:13px;line-height:1.7;margin:8px 0 0}
+.video-route-settings fieldset{border:0;min-width:0;padding:0;margin:10px 0 0;display:flex;flex-wrap:wrap;gap:0 28px}
+.video-route-settings label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.video-route-settings input[type=radio]{width:16px;height:16px;flex:none;margin:0;accent-color:var(--red);color-scheme:dark}
+.video-route-settings input:focus-visible{outline:2px solid #ff5a77;outline-offset:3px}
+.video-route-settings [role=alert]{color:var(--danger);overflow-wrap:anywhere}
+.video-route-settings>button{margin-top:12px}
+@media(max-width:700px){.video-route-settings fieldset{flex-direction:column;align-items:flex-start}}

@@ -2,21 +2,32 @@ import ImmersivePlayer from './ImmersivePlayer';
 import {VideoCard,GalleryLayout,useGalleryLayout,CardFavorite,CardMore} from './VideoGallery';
 import BrowseVideo from './BrowseVideo';
 import React,{useEffect,useState} from 'react';
+import {startVisiblePoll} from './visible-poll.js';
 import {Modal,DeleteMediaDialog} from './MediaDialog';
 import HighlightSettings from './HighlightSettings';
 import {Play,Settings2,Star,Download,Trash2} from 'lucide-react';
 import './highlights.css';
 const when=value=>value?new Date(value).toLocaleString('zh-CN'):'—';
-export default function ModelHighlights({model,onChange}){
+export default function ModelHighlights({model,onChange,throttled=false}){
  const [saveError,setSaveError]=useState('');
  const [layout,setLayout]=useGalleryLayout();
  const [view,setView]=useState('clips'),[actionBusy,setActionBusy]=useState(false);
  const [deleting,setDeleting]=useState(null),[notice,setNotice]=useState('');
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[selected,setSelected]=useState(null),[before,setBefore]=useState(null),[pages,setPages]=useState([]),[draft,setDraft]=useState(null),[version,setVersion]=useState(0);
- useEffect(()=>{let stopped=false,timer;const controller=new AbortController();
-  async function load(){try{const r=await fetch(`/api/models/${model.id}/highlights${before?'?before='+before:''}`,{signal:controller.signal});const j=await r.json();if(!r.ok)throw new Error(j.error||'高光读取失败');if(!stopped){setData(j);setError('');}}catch(e){if(!stopped)setError(e.message);}finally{if(!stopped)timer=setTimeout(load,5000);}}
-  void load();return()=>{stopped=true;controller.abort();clearTimeout(timer);};
- },[model.id,before,version]);
+ useEffect(()=>{
+  const controller=new AbortController();
+  const {signal}=controller;
+  async function load(){
+   try{
+    const r=await fetch(`/api/models/${model.id}/highlights${before?'?before='+before:''}`,{signal});
+    const j=await r.json();
+    if(!r.ok)throw new Error(j.error||'高光读取失败');
+    if(!signal.aborted){setData(j);setError('');}
+   }catch(e){if(!signal.aborted)setError(e.message);}
+  }
+  const stop=startVisiblePoll(load,before||throttled?0:30000);
+  return()=>{stop();controller.abort();};
+ },[model.id,before,version,throttled]);
  async function save(enabled,config=data.config){setBusy(true);setError('');try{const r=await fetch(`/api/models/${model.id}/highlights`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,config})});const j=await r.json();if(!r.ok)throw new Error(j.error||'设置失败');setData(d=>({...d,enabled:j.enabled,config:j.config}));if(config===draft){setSaveError('');setDraft(null);}setNotice(config===draft?'设置已保存':enabled?'高光录制已开启':'高光录制已关闭');setVersion(v=>v+1);onChange?.();}catch(e){setNotice('');if(config===draft)setSaveError(e.message);else setError(e.message);}finally{setBusy(false);}}
  const playable=h=>['已完成','已中断'].includes(h.status)&&Number(h.bytes)>0;
  const playQueue=(data?.items||[]).filter(playable),playIndex=selected?playQueue.findIndex(h=>h.id===selected.id):-1;

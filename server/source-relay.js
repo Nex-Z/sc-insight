@@ -2,6 +2,8 @@ import http from 'node:http';
 import {Readable} from 'node:stream';
 import {randomUUID,createHash} from 'node:crypto';
 import {sourceUrl} from './media.js';
+import {rememberSegment,replaySegment} from './segment-cache.js';
+import {fetchVideo,videoStreamFailed} from './video-fetch.js';
 import {setTimeout as delay} from 'node:timers/promises';
 import {rewriteMouflon,formatById} from './mouflon.js';
 
@@ -36,25 +38,34 @@ async function playlistBody(response){
  return Buffer.concat(chunks).toString('utf8');
 }
 
-export async function createSourceRelay(initial,{refresh,fetcher=fetch}={}){
+export async function createSourceRelay(initial,{refresh,fetcher=fetchVideo}={}){
  let source=initial,closed=false,loading,lastRefresh=0,cache,lastLoaded=0;
  const resources=new Map(),abort=new AbortController(),token=randomUUID();
  const port=await relayPort(),base=`http://127.0.0.1:${port}/${token}/`;
- function resourceUrl(url){
-  url=sourceUrl(url);const id=createHash('sha256').update(url).digest('hex');
-  const entry={url,headers:{Referer:source.pageUrl},time:Date.now()};resources.delete(id);resources.set(id,entry);
+ function resourceUrl(url,sequence){
+  url=sourceUrl(url);
+  const extension=new URL(url).pathname.match(/\.(mp4|m4s|ts|aac|mp3|key)$/i)?.[1]?.toLowerCase();
+  // URI attributes (including keys/maps) and unnumbered media are never replayed.
+  const media=Number.isSafeInteger(sequence)&&source.modelId&&source.pageUrl&&extension&&extension!=='key';
+  const identity=media?JSON.stringify([source.modelId,source.pageUrl,source.url,sequence,url]):url;
+  const id=createHash('sha256').update(identity).digest('hex');
+  const entry={url,headers:{Referer:source.pageUrl},mediaId:media?id:null};resources.delete(id);resources.set(id,entry);
   while(resources.size>2048)resources.delete(resources.keys().next().value);
-  const extension=new URL(url).pathname.match(/\.(mp4|m4s|ts|aac|mp3|key)$/i)?.[1]||'ts';
-  return base+id+'.'+extension;
+  return base+id+'.'+(extension||'ts');
  }
  async function read(){
-  const response=await fetchTransient(fetcher,source.url,{headers:{Referer:source.pageUrl},signal:AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])});
+  const response=await fetchTransient(fetcher,source.url,{manifest:true,headers:{Referer:source.pageUrl},signal:AbortSignal.any([abort.signal,AbortSignal.timeout(20000)])});
   let body=await playlistBody(response);
   if(source.formatId)body=rewriteMouflon(body,formatById(source.formatId),response.url||source.url);
   if(!body.startsWith('#EXTM3U')||body.includes('#EXT-X-ENDLIST')||body.includes('#EXT-X-MOUFLON'))throw new Error('Not a live media playlist');
   if(/METHOD=SAMPLE-AES|KEYFORMAT="(?!identity")/i.test(body))throw new Error('Protected media');
+  let sequence=Number(body.match(/^#EXT-X-MEDIA-SEQUENCE:(\d+)\s*$/m)?.[1]),segment=false;
   const rewritten=body.split(/\r?\n/).map(line=>{
-   if(line.trim()&&!line.trim().startsWith('#'))return resourceUrl(new URL(line.trim(),response.url||source.url).href);
+   if(line.startsWith('#EXTINF:'))segment=true;
+   if(line.trim()&&!line.trim().startsWith('#')){
+    const number=sequence++;const url=new URL(line.trim(),response.url||source.url).href;
+    const result=resourceUrl(url,segment?number:undefined);segment=false;return result;
+   }
    return line.replace(/URI="([^"]+)"/g,(_,uri)=>`URI="${resourceUrl(new URL(uri,response.url||source.url).href)}"`);
   }).join('\n');
   if(closed)throw new Error('Closed');return rewritten;
@@ -74,13 +85,19 @@ export async function createSourceRelay(initial,{refresh,fetcher=fetch}={}){
   res.setHeader('Cache-Control','no-store');
   if(resource==='index.m3u8'){const body=await load();res.setHeader('Content-Type','application/vnd.apple.mpegurl');res.end(body);return;}
   const entry=resources.get(resource?.split('.')[0]);if(!entry){res.writeHead(404).end();return;}
-  const requestAbort=new AbortController();res.once('close',()=>requestAbort.abort());
   const headers={...entry.headers};if(req.headers.range)headers.Range=req.headers.range;
+  const key=entry.mediaId&&(!headers.Range||/^bytes=\d{1,16}-\d{0,16}$/.test(headers.Range))?entry.mediaId+(headers.Range||''):null;
+  if(key&&replaySegment(key,fetcher,res))return;
+  const requestAbort=new AbortController();res.once('close',()=>requestAbort.abort());
   const upstream=await fetchTransient(fetcher,entry.url,{headers,signal:AbortSignal.any([abort.signal,requestAbort.signal,AbortSignal.timeout(20000)])});
+  if(res.destroyed||closed){await upstream.body?.cancel();if(!res.destroyed)res.destroy();return;}
   if(!upstream.ok){await upstream.body?.cancel();throw new Error('Segment unavailable');}
   res.statusCode=upstream.status;
   for(const name of ['content-type','content-length','content-range','accept-ranges'])if(upstream.headers.has(name))res.setHeader(name,upstream.headers.get(name));
-  await new Promise((resolve,reject)=>{const stream=Readable.fromWeb(upstream.body);stream.on('error',reject);res.on('finish',resolve);res.on('close',resolve);stream.pipe(res);});
+  const stream=Readable.fromWeb(upstream.body);
+  stream.once('error',()=>videoStreamFailed(upstream));
+  if(key)rememberSegment(key,fetcher,upstream,stream,res);
+  await new Promise((resolve,reject)=>{stream.on('error',reject);res.on('finish',resolve);res.on('close',resolve);stream.pipe(res);});
  }};
  sessions.set(token,session);
  return {url:base+'index.m3u8',close(){closed=true;abort.abort();sessions.delete(token);resources.clear();},refresh:async()=>{cache=null;lastRefresh=Date.now();source=await refresh();},stats:()=>({resources:resources.size,closed})};

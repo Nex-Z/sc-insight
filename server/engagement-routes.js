@@ -1,5 +1,6 @@
 import express from 'express';
 import {pool} from './db.js';
+import {sendJson} from './json-response.js';
 import {chatMonitorState} from './chat-monitor.js';
 export const engagementRoutes=express.Router();
 engagementRoutes.get('/models/:id/engagement',async(req,res)=>{
@@ -14,5 +15,5 @@ engagementRoutes.get('/models/:id/engagement',async(req,res)=>{
  pool.query(`SELECT room_status,sum(extract(epoch from ended_at-greatest(started_at,now()-make_interval(days=>$2))))::float AS seconds FROM broadcast_intervals WHERE model_id=$1 AND ended_at>now()-make_interval(days=>$2) AND room_status IS NOT NULL GROUP BY room_status`,[id,days]),
  pool.query(`WITH observations AS (SELECT observed_at,interval_seconds,CASE WHEN room_status IN ('private','p2p') THEN 'private' ELSE room_status END AS state FROM broadcast_observations WHERE model_id=$1 AND error IS NULL), changes AS (SELECT *,lag(state) OVER(ORDER BY observed_at) AS previous,lag(observed_at) OVER(ORDER BY observed_at) AS previous_time FROM observations) SELECT state,count(*)::int AS count FROM changes WHERE observed_at>now()-make_interval(days=>$2) AND (state IS DISTINCT FROM previous OR observed_at-previous_time>make_interval(secs=>greatest(20,interval_seconds*3))) GROUP BY state`,[id,days])
  ]);
- res.json({totals:totals.rows[0],daily:daily.rows,coverage:coverage.rows,states:states.rows,counts:counts.rows,status:chatMonitorState().active.find(c=>c.modelId===id)?.status||'not_connected',days});
+ return sendJson(res,{totals:totals.rows[0],daily:daily.rows,coverage:coverage.rows,states:states.rows,counts:counts.rows,status:chatMonitorState().active.find(c=>c.modelId===id)?.status||'not_connected',days});
 });

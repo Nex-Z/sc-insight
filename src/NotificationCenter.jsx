@@ -1,9 +1,9 @@
 import React,{useState} from 'react';
 import {insightApi,useInsight,when} from './insight-api.js';
 const kinds=[['','全部事件'],['online','上线'],['offline','下线'],['highlight','高光'],['goalComplete','目标完成'],['goalNear','目标接近完成'],['profile','资料变化'],['rule','监控规则']];
-export default function NotificationCenter({onChange}){
+export default function NotificationCenter({onChange,throttled=false}){
  const [kind,setKind]=useState(''),[unread,setUnread]=useState(false),[before,setBefore]=useState(''),[error,setError]=useState('');
- const feed=useInsight(`/notifications?kind=${kind}&unread=${unread}&before=${before||'9223372036854775807'}`,5000);
+ const feed=useInsight(`/notifications?kind=${kind}&unread=${unread}&before=${before||'9223372036854775807'}`,before||throttled?0:30000,true);
  async function mark(body){try{await insightApi('/notifications/read',body);feed.reload();onChange?.();}catch(e){setError(e.message);}}
  const link=e=>e.kind==='highlight'?`#detail/${e.model_id}/content/highlight/${e.payload.highlightId}`:e.kind==='profile'?`#detail/${e.model_id}/changes`:e.payload.sessionId||e.linked_session?`#detail/${e.model_id}/session/${e.payload.sessionId||e.linked_session}`:`#detail/${e.model_id}`;
  return <section className="md-section insight-notifications"><div className="md-section-title"><h2>站内通知 <small>{feed.data?.unread??'—'} 条未读</small></h2><button disabled={!feed.data?.latest} onClick={()=>mark({through:feed.data.latest})}>全部标为已读</button></div>

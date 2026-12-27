@@ -1,14 +1,26 @@
 import React,{useEffect,useState} from 'react';
 import {captureView} from './capture-groups.js';
+import {startVisiblePoll} from './visible-poll.js';
 
-async function api(path='',body){const response=await fetch('/api/browser-capture'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();if(!response.ok)throw new Error(data.error||'浏览器操作失败');return data;}
+async function api(path='',body,signal){const response=await fetch('/api/browser-capture'+path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json'},signal,...(body?{body:JSON.stringify(body)}:{})});const data=await response.json();if(!response.ok)throw new Error(data.error||'浏览器操作失败');return data;}
 export default function BrowserCapture({recordings=[],onChange=()=>{}}){
  const [state,setState]=useState({pages:[]}),[pageId,setPageId]=useState(''),[candidateId,setCandidateId]=useState(''),[browser,setBrowser]=useState('msedge'),[endpoint,setEndpoint]=useState('http://127.0.0.1:9222'),[seconds,setSeconds]=useState(60),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[showAll,setShowAll]=useState(false);
  const page=state.pages.find(p=>p.id===pageId)||state.pages[0];
  const {visible,recommended,groupCount}=captureView(page?.candidates||[],{showAll,recommendedId:page?.recommendedId});
  const candidate=visible.find(c=>c.groupKey===candidateId);
- useEffect(()=>{let alive=true;const poll=()=>api().then(s=>{if(alive)setState(s);}).catch(e=>{if(alive)setMessage(e.message);});poll();const timer=setInterval(poll,2000);return()=>{alive=false;clearInterval(timer);};},[]);
- async function action(fn){setBusy(true);setMessage('');try{await fn();setState(await api());}catch(e){setMessage(e.message);}finally{setBusy(false);}}
+ const [version,setVersion]=useState(0);
+ useEffect(()=>{
+  if(busy)return;
+  const controller=new AbortController();let connected=false;
+  const stop=startVisiblePoll(async()=>{
+   try{
+    const next=await api('',undefined,controller.signal);
+    if(!controller.signal.aborted){connected=next.connected;setState(next);}
+   }catch(e){if(!controller.signal.aborted)setMessage(e.message);}
+  },()=>connected?2000:30000);
+  return()=>{stop();controller.abort();};
+ },[busy,version]);
+ async function action(fn){setBusy(true);setMessage('');try{await fn();}catch(e){setMessage(e.message);}finally{setBusy(false);setVersion(v=>v+1);}}
  async function recordingAction(id,operation){await action(async()=>{const r=await fetch(`/api/recordings/${id}/${operation}`,{method:'POST'});const data=await r.json();if(!r.ok)throw new Error(data.error);await onChange();});}
  return <section className="panel browser-capture">
   <div className="panel-head"><h3>Browser Media Capture</h3><span>{state.connected?'正在监听':'未连接'}</span></div>

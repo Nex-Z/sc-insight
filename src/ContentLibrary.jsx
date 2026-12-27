@@ -2,8 +2,9 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Modal,MediaVideo} from './MediaDialog';
 import LibraryBrowser from './LibraryBrowser';
 import {insightApi,useInsight,when,fileUrl,hours} from './insight-api.js';
+const editorInterval=media=>!media||['排队中','连接中','录制中','归档中'].includes(media.status)?30000:0;
 export function ContentEditor({item,onClose,onSaved,seek=0}){
- const live=useInsight(`/content/${item.kind}/${item.id}`,5000);
+ const live=useInsight(`/content/${item.kind}/${item.id}`,editorInterval);
  const media={...item,...live.data};
  const video=useRef(),stopAt=useRef(null),[draft,setDraft]=useState(()=>({...item})),[tags,setTags]=useState(item.tags.join('、')),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[busy,setBusy]=useState(false),[markLabel,setMarkLabel]=useState(''),[start,setStart]=useState(0),[end,setEnd]=useState('');
  const playable=['已完成','已中断'].includes(media.status)&&Number(media.bytes)>0;

@@ -67,3 +67,50 @@ test('forwarded tracked search uses full prefix results',async()=>{
  }});
  assert.deepEqual(limits,['1','100']);
 });
+test('forwarded polls remember only the query window, never the viewer count or another identity',async t=>{
+ t.mock.timers.enable({apis:['Date']});
+ const requests=[];
+ let rank=0,viewers=12;
+ const fetcher=async url=>{
+  const query=url.searchParams.get('query'),limit=Number(url.searchParams.get('limit'));
+  requests.push([query,limit]);
+  if(query==='fixture')return Response.json({groups:null,fw:true});
+  const models=[{id:9,username:'fixture',viewersCount:900}];
+  models.splice(rank,0,{id:7,username:'Fixture',viewersCount:viewers});
+  return Response.json({groups:{username:{totalCount:2,models:models.slice(0,limit)}}});
+ };
+ const poll=async()=> (await searchOfficialModels('fixture',{fetcher,trackedId:'7'})).models.find(m=>m.source_id==='7')?.viewers;
+ assert.equal(await poll(),12);
+ viewers=23;assert.equal(await poll(),23);
+ assert.deepEqual(requests.splice(0),[['fixture',1],['fixt',100],['fixt',1]]);
+ rank=1;viewers=34;
+ assert.equal(await poll(),34);
+ assert.ok(requests.some(([q,n])=>q==='fixt'&&n===100));
+ requests.length=0;
+ await searchOfficialModels('fixture',{fetcher});
+ assert.deepEqual(requests.splice(0),[['fixture',100],['fixt',100]]);
+ t.mock.timers.tick(300000);
+ assert.equal(await poll(),34);
+ assert.equal(requests[0][0],'fixture');
+});
+test('missing tracked viewer counts stay unknown after fallback',async()=>{
+ const fetcher=async()=>Response.json({groups:{username:{totalCount:1,models:[{id:71,username:'demo'}]}}});
+ const result=await searchOfficialModels('demo',{fetcher,trackedId:'71'});
+ assert.equal(result.models[0].viewers,null);
+});
+test('unsupported prefix page sizes fall back once, without retrying rate limits',async()=>{
+ const limits=[];
+ let status=400;
+ const fetcher=async url=>{
+  const limit=url.searchParams.get('limit');limits.push(limit);
+  if(url.searchParams.get('query')==='fixture')return Response.json({groups:null,fw:true});
+  if(limit==='2'||status===429)return new Response('',{status});
+  return Response.json({groups:{username:{totalCount:2,models:[{id:2,username:'other'},{id:33,username:'fixture',viewersCount:15}]}}});
+ };
+ const poll=()=>searchOfficialModels('fixture',{fetcher,trackedId:'33'});
+ for(let i=0;i<3;i++)assert.equal((await poll()).models[0].viewers,15);
+ assert.deepEqual(limits.splice(0),['1','100','2','100','100']);
+ status=429;
+ await assert.rejects(poll(),/429/);
+ assert.deepEqual(limits,['100']);
+});

@@ -9,6 +9,7 @@ import {Modal} from './MediaDialog';
 import {insightApi,useInsight,when,fileUrl,hours} from './insight-api.js';
 const key=m=>`${m.kind}:${m.id}`;
 const active=m=>['排队中','连接中','录制中','归档中'].includes(m.status);
+const progressOnly=data=>data?.items?.some(active)?30000:0;
 const playable=m=>['已完成','已中断'].includes(m.status)&&Number(m.bytes)>0;
 const size=v=>{const n=Number(v)||0;return n>=1073741824?(n/1073741824).toFixed(2)+' GB':n>=1048576?(n/1048576).toFixed(1)+' MB':(n/1024).toFixed(1)+' KB';};
 const defaults={q:'',kind:'',view:'',from:'',to:'',duration:'',status:'',sort:'newest',session:''};
@@ -29,7 +30,7 @@ function DeleteSelection({items,onClose,onDone}){
  </Modal>;
 }
 
-export default function LibraryBrowser({model,initialKind,initialId,Editor}){
+export default function LibraryBrowser({model,initialKind,initialId,Editor,throttled=false}){
  const [layout,setLayout]=useGalleryLayout();
  const [routeValues,setRouteValues]=useRouteValues({...defaults,kind:initialId?'':initialKind||'',offset:0});
  const {offset,...filters}=routeValues;
@@ -38,7 +39,7 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor}){
  const [checked,setChecked]=useState([]),[queue,setQueue]=useState([]),[selected,setSelected]=useState(null),[editing,setEditing]=useState(false),[deleting,setDeleting]=useState(null),[notice,setNotice]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[overrides,setOverrides]=useState({});
  const lock=useRef(false),player=useRef(null),library=useRef(null);
  const [removed,setRemoved]=useState([]);
- const feed=useInsight('/content?'+new URLSearchParams({...filters,model:model?.id||'',offset}),10000,true);
+ const feed=useInsight('/content?'+new URLSearchParams({...filters,model:model?.id||'',offset}),offset?0:throttled?progressOnly:30000,true);
  const items=(feed.data?.items||[]).filter(m=>!removed.includes(key(m))).map(m=>({...m,...overrides[key(m)]}));
  const current=selected?{...selected,...overrides[key(selected)]}:null;
  const index=current?queue.findIndex(m=>key(m)===key(current)):-1;

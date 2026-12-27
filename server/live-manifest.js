@@ -1,8 +1,9 @@
 import {sourceUrl} from './media.js';
 import {rankVariant,highestQuality} from './quality.js';
+import {fetchVideo} from './video-fetch.js';
 
-export async function readManifest(url,headers,{fetcher=fetch}={}){
- const response=await fetcher(sourceUrl(url),{headers,signal:AbortSignal.timeout(15000)});
+export async function readManifest(url,headers,{fetcher=fetchVideo}={}){
+ const response=await fetcher(sourceUrl(url),{manifest:true,headers,signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw new Error(`直播清单请求失败（HTTP ${response.status}）`);
  const reader=response.body.getReader();let bytes=0;const chunks=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>512*1024)throw new Error('直播清单过大');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
@@ -16,7 +17,7 @@ export async function readManifest(url,headers,{fetcher=fetch}={}){
 // Inspect the media playlist too: a valid master can point to a fixed fallback clip.
 export async function resolveLivePlaylist(url,headers,options={}){
  for(let depth=0;depth<4;depth++){
-  const result=await readManifest(url,headers,options);const body=result.body;url=result.url;
+  const result=depth===0&&options.initial?options.initial:await readManifest(url,headers,options);const body=result.body;url=result.url;
   if(body.includes('#EXT-X-STREAM-INF:')){
    const lines=body.split(/\r?\n/).map(l=>l.trim());const variants=[];
    for(let i=0;i<lines.length;i++)if(lines[i].startsWith('#EXT-X-STREAM-INF:')){

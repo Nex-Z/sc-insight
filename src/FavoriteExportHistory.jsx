@@ -1,5 +1,6 @@
 import React,{useState,useEffect} from 'react';
 import {Modal} from './MediaDialog.jsx';
+import {startVisiblePoll} from './visible-poll.js';
 
 function Records({onClose}){
  const [rows,setRows]=useState(null),[error,setError]=useState(''),[page,setPage]=useState([]);
@@ -11,11 +12,13 @@ function Records({onClose}){
    try {
     const response=await fetch('/api/favorite-export-history'+(before?'?before='+before:''),{cache:'no-store',signal:controller.signal});
     if(!response.ok) throw Error();
-    const data=await response.json();setRows(data.items);setMore(data.more); setError('');
+    const data=await response.json();
+    if(!controller.signal.aborted){setRows(data.items);setMore(data.more);setError('');}
    } catch { if(!controller.signal.aborted)setError('无法读取收藏导出记录'); }
   }
-  setRows(null);setMore(false);load();const timer=setInterval(load,30000);
-  return ()=>{controller.abort();clearInterval(timer);};
+  setRows(null);setMore(false);setError('');
+  const stop=startVisiblePoll(load,before?0:60000);
+  return ()=>{stop();controller.abort();};
  },[before]);
  return <Modal title="收藏导出记录" onClose={onClose}><section className="md-section">
  {error&&<p role="alert">{error}</p>}

@@ -60,13 +60,14 @@ export async function recoverHighlight(h){
  if(job.retainBuffer)throw new Error('高光恢复未完成，继续保留缓存');
 }
 async function ensureMedia(job){
+ if(isThrottled())return false;
  if(job.buffer)return true;
  if(!workerState().ready){job.mediaBlocked=true;states.set(job.modelId,{status:'录制服务未就绪'});return false;}
  if(mediaJobs().size>=getHighlightLimit()){job.mediaBlocked=true;states.set(job.modelId,{status:`等待高光录制名额（最多 ${getHighlightLimit()} 路）`,waiting:true});return false;}
  const storage=await getStorage();if(!storage.space||storage.space.available<1024*1024*1024)throw new Error('需要至少 1 GB 可用磁盘空间');
  const input=await resolveModelInput(job.model);
  try{
-  if(stopped){input.close();return false;}
+  if(stopped||isThrottled()){input.close();return false;}
   job.buffer=await startBuffer(path.join(storage.directory,'.highlight-cache',randomUUID()),input);
  }catch(e){input.close();throw e;}
  job.input=input;job.storage=storage.directory;return true;
@@ -137,6 +138,11 @@ export async function sample(job,config){
  if(job.buffer)await pruneBuffer(job.buffer,job.highlight?job.highlight.start:now-(settings.prebufferSeconds+20)*1000);
 }
 async function tick(){
+ if(isThrottled()){
+  for(const id of jobs.keys())await stopJob(id,'全局节流，已保留现有片段');
+  states.clear();retry.clear();
+  return;
+ }
  const result=await pool.query('SELECT m.*,h.config,h.updated_at AS enabled_since FROM highlight_settings h JOIN models m ON m.id=h.model_id WHERE h.enabled ORDER BY h.updated_at');
  await pool.query("UPDATE highlight_triggers t SET status='cancelled',error='高光录制或对应条件已关闭' FROM highlight_settings h WHERE t.model_id=h.model_id AND t.status='pending' AND (NOT h.enabled OR CASE t.reasons->0->>'kind' WHEN 'menuTip' THEN NOT coalesce((h.config->>'menuTipRecord')::boolean,false) WHEN 'plainTip' THEN NOT coalesce((h.config->>'plainTipRecord')::boolean,false) WHEN 'goalNear' THEN NOT coalesce((h.config->>'goalRecord')::boolean,true) WHEN 'goalComplete' THEN NOT coalesce((h.config->>'goalRecord')::boolean,true) ELSE false END)");
  const rows=result.rows.map(model=>currentTrackedModel(model));
@@ -148,7 +154,7 @@ async function tick(){
  for(const id of idleHighlightsToRelease(mediaJobs(),getHighlightLimit())){await stopJob(id,'高光容量已调整');states.set(id,{status:'等待高光录制名额',waiting:true});}
  for(const id of states.keys())if(!wanted.has(id))states.delete(id);
  for(const model of rows){
-  if(stopped)break;
+  if(stopped||isThrottled())break;
   try{
    if(!model.monitored||!model.online||model.room_status!=='public'||model.room_details?.recordable===false||Date.now()-new Date(model.last_seen_at)>180000){states.set(model.id,{status:recordingInterruption(model).reason});continue;}
    if(!jobs.has(model.id)){

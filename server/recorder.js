@@ -8,8 +8,8 @@ import {randomUUID} from 'node:crypto';
 import {captureInputArgs} from './capture-input.js';
 import {recordingConcurrency,recordingCodecArgs,recordingDurationArgs} from './recording-options.js';
 import {resolveModelInput} from './model-source.js';
-import {inspectPublicRoom} from './public-source.js';
-import {reconcileLiveTarget,checkRecordingRoom} from './live-watch.js';
+import {inspectAutomaticRoom,reconcileLiveTarget,checkRecordingRoom} from './live-watch.js';
+import {isThrottled} from './throttle.js';
 import {recordingFilename,recordingDirectory} from './recording-name.js';
 const concurrency=recordingConcurrency();
 import {pool,lockPool} from './db.js';
@@ -35,7 +35,10 @@ export async function createRecording(modelId,seconds,{publicSource=false,autoRe
  const db=await pool.connect();
  try{
   await db.query('BEGIN');
-  if(automaticStart&&!(await db.query("SELECT 1 FROM recording_sources WHERE model_id=$1 AND auto_record AND paused_at IS NULL FOR UPDATE",[modelId])).rowCount){await db.query("ROLLBACK");return;}
+  if(automaticStart){
+   const source=await db.query("SELECT 1 FROM recording_sources WHERE model_id=$1 AND auto_record AND paused_at IS NULL FOR UPDATE",[modelId]);
+   if(isThrottled()||!source.rowCount){await db.query("ROLLBACK");return;}
+  }
   const {rows:[r]}=await db.query("INSERT INTO recordings(model_id,filename,status,directory,max_seconds,source_url,until_offline) VALUES($1,$2,'排队中',$3,$4,$5,$6) RETURNING id,status",[modelId,filename,directory,maxSeconds,publicSource?'public-model':source?.url||'public-model',continuous]);
   if(autoRecord)await db.query('INSERT INTO recording_sources(model_id,url,auto_record,max_seconds,until_offline) VALUES($1,NULL,true,$2,$3) ON CONFLICT(model_id) DO UPDATE SET url=NULL,auto_record=true,max_seconds=excluded.max_seconds,until_offline=excluded.until_offline,updated_at=now()',[modelId,maxSeconds,continuous]);
   else if(autoRecord===false)await db.query('UPDATE recording_sources SET auto_record=false,updated_at=now() WHERE model_id=$1',[modelId]);
@@ -131,7 +134,7 @@ async function pump(){
 }
 let autoRunning;
 export function autoRecord(){
- if(!engine.ready||stopping)return Promise.resolve();
+ if(!engine.ready||stopping||isThrottled())return Promise.resolve();
  if(!autoRunning)autoRunning=checkAutomaticTargets().finally(()=>{autoRunning=null;});
  return autoRunning;
 }
@@ -139,13 +142,13 @@ async function checkAutomaticTargets(){
  const {rows}=await pool.query('SELECT m.*,s.url,s.paused_at,s.paused_at::text AS paused_at_text FROM recording_sources s JOIN models m ON m.id=s.model_id WHERE s.auto_record=true');
  let index=0;
  await Promise.all(Array.from({length:Math.min(4,rows.length)},async()=>{
-  while(index<rows.length&&!stopping){const model=rows[index++];
+  while(index<rows.length&&!stopping&&!isThrottled()){const model=rows[index++];
    try{
     if(model.paused_at){
      let offline;
      if(model.url)offline=model.online===false&&new Date(model.last_seen_at)>new Date(model.paused_at);
      else{
-      const room=await inspectPublicRoom(model.name);
+      const room=await inspectAutomaticRoom(model);
       offline=String(room.modelId)===String(model.source_id)&&room.status==='offline';
      }
      if(offline)await pool.query('UPDATE recording_sources SET paused_at=NULL WHERE model_id=$1 AND paused_at=$2',[model.id,model.paused_at_text]);
@@ -153,8 +156,7 @@ async function checkAutomaticTargets(){
     }
     if(model.url){if(model.monitored&&model.online&&Date.now()-new Date(model.last_seen_at)<90000&&await eligible(model.id))await createRecording(model.id,undefined,{automaticStart:true});continue;}
     await reconcileLiveTarget(model,{
-     inspect:inspectPublicRoom,
-     observe:room=>pool.query('UPDATE models SET online=$2,room_status=$3,last_seen_at=now() WHERE id=$1',[model.id,!['offline','idle'].includes(room.status),room.status]),
+     observe:room=>pool.query('UPDATE models SET online=$2,room_status=$3,last_seen_at=now() WHERE id=$1',[model.id,room.online===true,room.status]),
      active:async()=>(await pool.query('SELECT id FROM recordings WHERE model_id=$1 AND status=ANY($2::text[])',[model.id,ACTIVE])).rows,
      eligible:()=>eligible(model.id),
      start:async()=>{if(!stopping&&(await pool.query('SELECT 1 FROM recording_sources WHERE model_id=$1 AND auto_record=true',[model.id])).rowCount)await createRecording(model.id,undefined,{automaticStart:true});},
