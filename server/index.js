@@ -1,7 +1,7 @@
 import './sc-count.mjs';
 import {startTraffic} from './traffic.js';
 import {makeTrafficRoutes} from './traffic-store.js';
-import {exportHistorySchema} from './favorite-export-history.js';
+import {exportHistorySchema,makeExportHistoryHandler} from './favorite-export-history.js';
 import {startFavoriteExport} from './favorite-export-worker.js';
 import {startGoalMonitor,stopGoalMonitor} from './goal-monitor.js';
 import {highlightSchema} from './highlight-schema.js';
@@ -36,12 +36,7 @@ import {browserCapture} from './browser-capture.js';
 import {loadThrottle,saveThrottle,throttleState,isThrottled} from './throttle.js';
 const app=express();app.use(express.json({limit:'64kb'}));
 app.use('/api',(req,res,next)=>{if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.headers.origin){const origin=new URL(req.headers.origin);if(origin.host!==req.headers.host)return res.status(403).json({error:'不允许跨站写入'});}next();});
-app.get('/api/favorite-export-history',async(req,res)=>{
- const before=req.query.before||'9223372036854775807';
- if(!/^[1-9][0-9]{0,18}$/.test(before)||BigInt(before)>9223372036854775807n)return res.status(400).json({error:'无效分页参数'});
- const {rows}=await pool.query('SELECT id,time,name,filename,status,reason FROM favorite_export_history WHERE id<$1 ORDER BY id DESC LIMIT 26',[before]);
- res.json({items:rows.slice(0,25),more:rows.length>25});
-});
+app.get('/api/favorite-export-history',makeExportHistoryHandler(pool));
 app.get('/api/health',async(req,res)=>{try{await pool.query('SELECT 1');res.json({ok:true,worker:workerState(),database:databaseState()});}catch{res.status(503).json({ok:false});}});
 app.use('/api/browser-capture',browserRoutes);
 app.use('/api',proxyRoutes);

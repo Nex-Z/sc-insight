@@ -4,7 +4,7 @@ import {insightApi} from './insight-api.js';
 
 let openModals=0,originalOverflow='';
 
-export function Modal({title,onClose,busy=false,alert=false,children,className='',style,titleHint}){
+export function Modal({title,onClose,busy=false,alert=false,children,className='',style,titleHint,titleIcon,closeIcon}){
  const ref=useRef(),close=useRef(onClose);close.current=onClose;
  useEffect(()=>{
   const previous=document.activeElement;ref.current.showModal();
@@ -12,7 +12,16 @@ export function Modal({title,onClose,busy=false,alert=false,children,className='
   openModals++;document.body.style.overflow='hidden';
   return()=>{openModals--;if(openModals===0)document.body.style.overflow=originalOverflow;if(previous?.isConnected)previous.focus?.({preventScroll:true});};
  },[]);
- return createPortal(<dialog ref={ref} style={style} className={`media-dialog ${className}`} aria-label={title} role={alert?'alertdialog':'dialog'} aria-modal="true" onCancel={e=>{e.preventDefault();if(!busy)close.current();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close.current();}}><div className="media-dialog-body"><div className="media-dialog-heading"><h2 title={titleHint}>{title}</h2><button autoFocus disabled={busy} aria-label={alert?'取消删除':'关闭播放'} onClick={onClose}>关闭</button></div>{children}</div></dialog>,document.body);
+ const closeLabel=alert?'取消删除':closeIcon?'关闭'+title:'关闭播放';
+ return createPortal(<dialog ref={ref} style={style} className={`media-dialog ${className}`} aria-label={title} role={alert?'alertdialog':'dialog'} aria-modal="true" onCancel={e=>{e.preventDefault();if(!busy)close.current();}} onClick={e=>{if(e.target===e.currentTarget&&!busy)close.current();}}>
+  <div className="media-dialog-body">
+   <div className="media-dialog-heading">
+    <h2 title={titleHint}>{titleIcon}{title}</h2>
+    <button autoFocus disabled={busy} aria-label={closeLabel} onClick={onClose}>{closeIcon||'关闭'}</button>
+   </div>
+   {children}
+  </div>
+ </dialog>,document.body);
 }
 
 export function MediaVideo({videoRef,showFullscreenButton=true,...props}){
