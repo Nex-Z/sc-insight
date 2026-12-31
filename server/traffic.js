@@ -21,7 +21,7 @@ export function trafficWriter(save){
  return function write(at,delta){
   const tail=queue.at(-1);
   if(tail&&!tail.sequence&&dayStart(+tail.at)===dayStart(+at)){
-   for(const key of Object.keys(delta))tail[key]+=delta[key];
+   for(const key of Object.keys(delta))tail[key]=(tail[key]||0)+delta[key];
    tail.at=at;
   }else queue.push({runId,at,...delta});
   if(!writing)writing=drain().finally(()=>{writing=null;});

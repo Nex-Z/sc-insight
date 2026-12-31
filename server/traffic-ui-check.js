@@ -20,7 +20,7 @@ const {outputFiles}=await build({
 const amounts=(directRx,directTx,proxyRx,proxyTx)=>({directRx,directTx,proxyRx,proxyTx});
 const reports={
  '2026-11':[{date:'2026-11-01',...amounts(2214000000,4500000,7124000000,77130000)},
-  {date:'2026-11-03',...amounts(900000000,50000000,40000000,10000000)}],
+  {date:'2026-11-03',breakdown:{chatLive:1000000},...amounts(900000000,50000000,40000000,10000000)}],
  '2026-10':[{date:'2026-10-07',...amounts(888880000000,888880000000,888880000000,888880000000)}],
  '2026-09':[{date:'2026-09-30',...amounts(1000,0,0,0)}]
 };
@@ -57,6 +57,9 @@ try{
  const month=page.getByLabel('查看月份'),rows=page.locator('.traffic-table tbody tr');
  await page.getByText('1 GB',{exact:true}).first().waitFor();
  assert.equal(await rows.count(),2);
+ await rows.first().locator('summary').click();
+ await rows.first().getByText('实时聊天').waitFor();
+ await rows.first().getByText('其他及升级前流量').waitFor();
  assert.match(await rows.first().innerText(),/2026-11-03/);
  const routeTotals=()=>rows.first().locator('.traffic-pair strong').allTextContents();
  assert.deepEqual(await routeTotals(),['950 MB','50 MB']);

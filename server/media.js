@@ -20,7 +20,7 @@ export function inputArgs(url){
  const u=new URL(url);const host=u.hostname.toLowerCase();const local=['localhost','127.0.0.1','[::1]'].includes(host);
  const noProxy=(process.env.NO_PROXY||'').split(',').some(n=>n.trim()&&(n.trim()==='*'||host===n.trim()||host.endsWith(n.trim().startsWith('.')?n.trim():'.'+n.trim())));
  const proxy=!local&&!noProxy&&(process.env.HTTPS_PROXY||process.env.HTTP_PROXY);
- return ['-protocol_whitelist','http,https,tcp,tls,crypto,httpproxy','-rw_timeout','15000000',...(proxy?['-http_proxy',proxy]:[])];
+ return ['-protocol_whitelist','http,https,tcp,tls,crypto,httpproxy','-rw_timeout','15000000',...(u.protocol==='https:'&&process.env.SSL_CERT_FILE?['-ca_file',process.env.SSL_CERT_FILE]:[]),...(proxy?['-http_proxy',proxy]:[])];
 }
 export function runProcess(binary,args,{timeout=20000}={}){
  return new Promise((resolve,reject)=>{const child=spawn(binary,args,{windowsHide:true,stdio:['ignore','pipe','pipe']});let output='',errors='',expired=false;

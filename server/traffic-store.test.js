@@ -12,6 +12,13 @@ function fixture(t){
  store.function('least',(a,b)=>a<b?a:b);
  store.function('greatest',(a,b)=>a>b?a:b);
  return {async query(sql,values=[]){
+  if(sql.startsWith('ALTER TABLE')){
+   for(const [,name] of sql.matchAll(/IF NOT EXISTS (biz_\w+)/g)){
+    if(!store.prepare('PRAGMA table_info(traffic_daily)').all().some(c=>c.name===name))
+     store.exec('ALTER TABLE traffic_daily ADD COLUMN '+name+' BIGINT NOT NULL DEFAULT 0');
+   }
+   return;
+  }
   const params=Object.fromEntries(values.map((v,i)=>['$'+(i+1),v]));
   const rows=store.prepare(sql).all(params);
   for(const row of rows)for(const k in row)if(typeof row[k]==='number')row[k]=String(row[k]);
@@ -85,4 +92,11 @@ test('traffic route disables caching and rejects malformed or repeated months',a
   assert.equal(bad.code,400);
   assert.equal(bad['Cache-Control'],'no-store');
  }
+});
+
+test('proxy categories survive retries and roll up by month',async t=>{
+ const db=fixture(t);await initTraffic(db);
+ for(const sequence of [1,1,2])await addTraffic(db,{...sample,sequence,proxyRx:30,chatApi:10,room:20});
+ const result=await readTraffic(db,'2026-12');
+ for(const row of [result.days[0],result.months[0]])assert.deepEqual(row.breakdown,{chatApi:20,room:40});
 });

@@ -86,3 +86,7 @@
  .traffic-tabs,.traffic-month{gap:2px}
  .traffic-history header{gap:8px}
 }
+
+.traffic-business{margin-top:6px;font-size:12px;white-space:normal}
+.traffic-business summary{cursor:pointer;color:var(--proxy)}
+.traffic-business div{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:6px;color:var(--secondary)}

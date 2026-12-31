@@ -8,6 +8,9 @@ RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --chown=node:node server ./server
 COPY --chown=node:node dist ./dist
 RUN mkdir -p /app/storage/recordings && chown -R node:node /app/storage
+# Use the same trusted root set as the Node HTTPS client.
+RUN mkdir -p /etc/ssl/certs && node -e "require('fs').writeFileSync('/etc/ssl/certs/ca-certificates.crt',require('tls').rootCertificates.join('\\n'))"
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 USER node
 EXPOSE 3010
 CMD ["sh","-c","node server/init.mjs && exec node --use-env-proxy server/index.mjs"]

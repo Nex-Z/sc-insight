@@ -1,3 +1,5 @@
+import {categories} from './business.js';
+const columns=categories.map(k=>'biz_'+k.toLowerCase());
 import express from 'express';
 
 const localDate=new Intl.DateTimeFormat('sv-SE',{
@@ -14,18 +16,19 @@ export async function initTraffic(db){
   proxy_rx BIGINT NOT NULL CHECK(proxy_rx>=0), proxy_tx BIGINT NOT NULL CHECK(proxy_tx>=0),
   PRIMARY KEY(traffic_day,run_id)
  )`);
+ await db.query(`ALTER TABLE traffic_daily ${columns.map(c=>`ADD COLUMN IF NOT EXISTS ${c} BIGINT NOT NULL DEFAULT 0`).join(",")}`);
 }
 
 // A run submits deltas in order. A retry uses the original timestamp and
 // sequence even if the previous write finished across a local day boundary.
-export async function addTraffic(db,{runId,sequence,at,directRx,directTx,proxyRx,proxyTx}){
- const bytes=[directRx,directTx,proxyRx,proxyTx];
+export async function addTraffic(db,{runId,sequence,at,directRx,directTx,proxyRx,proxyTx,...detail}){
+ const bytes=[directRx,directTx,proxyRx,proxyTx,...categories.map(k=>detail[k]??0)];
  if(!(at instanceof Date)||!Number.isFinite(at.getTime())||
     !Number.isSafeInteger(sequence)||sequence<1||bytes.some(n=>!Number.isSafeInteger(n)||n<0))
   throw new RangeError('无效的流量采样');
  await db.query(`INSERT INTO traffic_daily
-  (traffic_day,run_id,last_sequence,first_seen,as_of,direct_rx,direct_tx,proxy_rx,proxy_tx)
-  VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8)
+  (traffic_day,run_id,last_sequence,first_seen,as_of,direct_rx,direct_tx,proxy_rx,proxy_tx,${columns.join(",")})
+  VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,${columns.map((_,i)=>"$"+(9+i)).join(",")})
   ON CONFLICT (traffic_day,run_id) DO UPDATE SET
    last_sequence=excluded.last_sequence,
    first_seen=least(traffic_daily.first_seen,excluded.first_seen),
@@ -33,14 +36,16 @@ export async function addTraffic(db,{runId,sequence,at,directRx,directTx,proxyRx
    direct_rx=traffic_daily.direct_rx+excluded.direct_rx,
    direct_tx=traffic_daily.direct_tx+excluded.direct_tx,
    proxy_rx=traffic_daily.proxy_rx+excluded.proxy_rx,
-   proxy_tx=traffic_daily.proxy_tx+excluded.proxy_tx
+   proxy_tx=traffic_daily.proxy_tx+excluded.proxy_tx,
+   ${columns.map(c=>c+"=traffic_daily."+c+"+excluded."+c).join(",")}
   WHERE excluded.last_sequence>traffic_daily.last_sequence`,
   [localDate.format(at),runId,sequence,at.toISOString(),...bytes]);
 }
 
 const totals=`min(first_seen) AS first_seen,max(as_of) AS as_of,
  sum(direct_rx) AS direct_rx,sum(direct_tx) AS direct_tx,
- sum(proxy_rx) AS proxy_rx,sum(proxy_tx) AS proxy_tx`;
+ sum(proxy_rx) AS proxy_rx,sum(proxy_tx) AS proxy_tx,
+ ${columns.map(c=>"sum("+c+") AS "+c).join(",")}`;
 
 export async function readTraffic(db,month,now=new Date()){
  const today=localDate.format(now);
@@ -64,6 +69,9 @@ export async function readTraffic(db,month,now=new Date()){
    directRx:Number(row.direct_rx),directTx:Number(row.direct_tx),
    proxyRx:Number(row.proxy_rx),proxyTx:Number(row.proxy_tx)
   };
+  const breakdown={};
+  columns.forEach((c,i)=>{if(Number(row[c]))breakdown[categories[i]]=Number(row[c]);});
+  if(Object.keys(breakdown).length)bytes.breakdown=breakdown;
   if(row.period.length===7){
    months.push({month:row.period,...bytes});
    const start=new Date(row.first_seen).toISOString(),end=new Date(row.as_of).toISOString();

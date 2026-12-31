@@ -1,3 +1,4 @@
+import {business,categories} from './business.js';
 import {channel} from 'node:diagnostics_channel';
 
 const normalize=host=>String(host||'').toLowerCase().replace(/^\[|\]$|\.$/g,'').replace(/^::ffff:/,'');
@@ -21,6 +22,7 @@ export function createTrafficMeter({env=process.env,source=channel('net.client.s
  const active=new Set();
  let totals=empty(),stopped=false;
  function observe({socket}){
+  const category=business.getStore();
   const proxies=proxyEndpoints(env);
   let hostname;
   socket.once('lookup',(_error,_address,_family,host)=>{hostname=normalize(host);});
@@ -38,6 +40,10 @@ export function createTrafficMeter({env=process.env,source=channel('net.client.s
    let rx=0,tx=0;
    function capture(){
     const read=counter.bytesRead,written=counter.bytesWritten;
+    if(proxied&&categories.includes(category)){
+     const delta=Math.max(0,read-rx)+Math.max(0,written-tx);
+     if(delta)totals[category]=(totals[category]||0)+delta;
+    }
     if(read>rx){totals[route+'Rx']+=read-rx;rx=read;}
     if(written>tx){totals[route+'Tx']+=written-tx;tx=written;}
    }

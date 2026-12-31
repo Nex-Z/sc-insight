@@ -79,6 +79,20 @@ function Summary({title,period,row}){
  </section>;
 }
 
+const businessLabels={collection:'列表采集',search:'主播搜索',status:'状态检测',profile:'公开资料',room:'直播间网页',chatApi:'聊天配置与历史',chatLive:'实时聊天',video:'视频 CDN',other:'其他及升级前流量'};
+function ProxyDetails({row}){
+ const entries=Object.entries(row.breakdown||{});
+ const rest=proxy(row)-entries.reduce((sum,[,bytes])=>sum+bytes,0);
+ if(rest>0)entries.push(['other',rest]);
+ if(!entries.length)return null;
+ return <details className="traffic-business">
+  <summary>代理明细</summary>
+  {entries.sort((a,b)=>b[1]-a[1]).map(([key,bytes])=><div key={key}>
+   <span>{businessLabels[key]||key}</span> <Amount value={bytes}/>
+  </div>)}
+ </details>;
+}
+
 function HistoryTable({rows,monthly,firstDay,onMonth}){
  const key=monthly?'month':'date';
  const ordered=[...rows].sort((a,b)=>b[key].localeCompare(a[key]));
@@ -105,6 +119,7 @@ function HistoryTable({rows,monthly,firstDay,onMonth}){
      <span><ArrowDown size={13} aria-label="下行"/><Amount value={row[via+'Rx']}/></span>
      <span><ArrowUp size={13} aria-label="上行"/><Amount value={row[via+'Tx']}/></span>
     </small>
+    {via==='proxy'&&<ProxyDetails row={row}/>}
    </td>)}
   </tr>)}</tbody>
  </table>;
@@ -164,7 +179,7 @@ export default function TrafficUsage(){
    </>}
   <footer>
    <p>按北京时间统计 SC 服务对外连接的收发字节，含直播、采集和聊天。控制台访问、数据库、本地转发、浏览器自行下载及 FFmpeg 拉取手填外链产生的流量均不计入。统计结果与服务商账单可能有差异。</p>
-   <p>每 15 秒写入一次。下行为接收，上行为发送，合计包含两者。按十进制换算，1 GB = 1,000 MB。</p>
+   <p>展开每日或每月的「代理明细」查看业务用量。升级前的流量无法追溯分类。每 15 秒写入一次。下行为接收，上行为发送，合计包含两者。按十进制换算，1 GB = 1,000 MB。</p>
   </footer>
  </div>;
 }
