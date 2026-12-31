@@ -1,4 +1,5 @@
 import {mediaThumbnail} from './media-thumbnail.js';
+import {saveClip} from './save-clip.js';
 import {safeFile} from './media.js';
 import {deleteContentRoute} from './content-delete.js';
 import {contentFilters} from './content-filters.js';
@@ -26,6 +27,15 @@ insightRoutes.get('/content',async(req,res)=>{
  LEFT JOIN LATERAL (SELECT * FROM filtered c ORDER BY ${filters.order} LIMIT 25 OFFSET $8) c ON true`,[model,kind,q,req.query.favorite==='true',req.query.unwatched==='true',date,session,offset,...filters.values]);
  const {total,recording_count,highlight_count}=rows[0],items=rows.filter(r=>r.id!=null).map(({total,recording_count,highlight_count,...item})=>item);
  res.json({items:items.slice(0,24),nextOffset:items.length>24?offset+24:null,total,recordingCount:recording_count,highlightCount:highlight_count,pageSize:24,totalPages:Math.ceil(total/24)});
+});
+insightRoutes.post('/content/:kind/:id/clip',async(req,res)=>{
+ const {kind,id}=req.params,{start,end}=req.body||{};
+ if(!['recording','highlight'].includes(kind)||!validId(id)||![start,end].every(Number.isFinite)||start<0||end-start<0.099999999)
+  return res.status(400).json({error:'请选取至少 0.1 秒的视频'});
+ const {replace=false,confirm,source}=req.body;
+ if(typeof replace!=='boolean'||(replace&&(confirm!==true||typeof source!=='string'||!source)))
+  return res.status(400).json({error:'请确认替换原视频'});
+ await saveClip(res,kind,id,start,end,replace?source:null);
 });
 insightRoutes.get('/content/:kind/:id/thumbnail',async(req,res)=>{
  const {kind,id}=req.params;if(!['recording','highlight'].includes(kind)||!validId(id))return res.status(400).json({error:'无效内容 ID'});

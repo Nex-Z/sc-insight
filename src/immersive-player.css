@@ -25,3 +25,25 @@
 
 .media-dialog.immersive-player .library-player-controls{width:max-content;min-width:100%;box-sizing:border-box}.player-bottom-bar button svg,.player-bottom-bar a svg{flex-shrink:0}
 @media(max-width:700px){.player-bottom-bar{padding:8px 6px}.media-dialog.immersive-player .library-player-controls{gap:4px}.player-navigation,.player-quick-actions{gap:0}.player-navigation>span{display:none}.media-dialog.immersive-player .player-navigation>button,.media-dialog.immersive-player .player-quick-actions>button,.media-dialog.immersive-player .player-quick-actions>a{flex-direction:column;gap:3px;min-width:40px;padding:3px;font-size:10px}.player-quick-actions{margin-left:auto}}
+.media-dialog.immersive-player.trimming{--player-chrome:240px}
+.clip-panel{padding:8px 12px 12px;background:#101618;color:#d7e0e4;font-size:12px;border-radius:0 0 14px 14px;max-height:58%;overflow:auto;text-align:center;font-variant-numeric:tabular-nums}
+.clip-points,.clip-point,.clip-point div,.clip-actions{display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
+.clip-points{justify-content:space-between}
+.clip-point strong{min-width:60px;font-size:13px}
+.clip-actions{margin-top:8px}
+.clip-panel button{padding:6px 8px;min-height:30px;font-size:12px}
+.clip-panel button:not(.primary){background:#263137;color:white;border:0}
+.clip-panel button.danger-action{background:#b62539}
+.clip-panel button:disabled{opacity:.5}
+.clip-panel button:hover:not(:disabled){filter:brightness(1.35)}
+.clip-point div button{width:30px;font-size:16px;padding:0}
+.clip-panel a{color:#76dfc8}
+.clip-panel [role=alert]{color:#ffaba4}
+.clip-track{height:44px;position:relative;isolation:isolate}
+.clip-track>div{position:absolute;inset:12px 24px;background:#36434a}
+.clip-track i{position:absolute;top:0;bottom:0;background:#1d615d;border-block:2px solid #76dfc8}
+.clip-track input[type=range]{appearance:none;position:absolute;top:0;left:0;width:calc(100% - 24px);height:44px;min-width:0;pointer-events:none;background:transparent;border:0;margin:0;padding:0;box-shadow:none}
+.clip-track input:last-child{left:24px}
+.clip-track input::-webkit-slider-thumb{appearance:none;width:24px;height:36px;border-radius:6px;background:linear-gradient(90deg,#76dfc8 45%,#194440 45% 55%,#76dfc8 55%);pointer-events:auto;touch-action:none;cursor:ew-resize}
+.clip-track input::-moz-range-thumb{width:24px;height:36px;border-radius:6px;background:#76dfc8;pointer-events:auto;touch-action:none;cursor:ew-resize;border:none}
+@media(max-width:580px){.clip-point{flex-direction:column;gap:3px}.clip-panel{padding-inline:6px}.clip-actions{gap:3px}.clip-actions button{padding-inline:5px}}

@@ -47,7 +47,7 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor,throt
  const chosen=items.filter(m=>checked.includes(key(m)));
  function filter(patch){setFilters(f=>({...f,...patch}));setOffset(0);setChecked([]);setError('');}
  function page(n){setOffset(n);setChecked([]);library.current?.scrollIntoView({block:'start'});}
- function open(m){setQueue(playable(m)?items.filter(playable):[m]);setSelected(m);setEditing(false);setError('');}
+ function open(m){setNotice('');setQueue(playable(m)?items.filter(playable):[m]);setSelected(m);setEditing(false);setError('');}
  useEffect(()=>{if(deleting)player.current?.pause();},[deleting]);
  useEffect(()=>{
   if(!feed.data)return;
@@ -84,9 +84,15 @@ export default function LibraryBrowser({model,initialKind,initialId,Editor,throt
    {feed.data&&!items.length&&<p className="empty">没有符合条件的内容</p>}
    {pagination('bottom')}
   </section>
-  {current&&!editing&&<ImmersivePlayer title={`${current.name||'媒体'} · ${current.kind==='highlight'?'高光':'录像'}`} onClose={()=>setSelected(null)} className="library-player-dialog">
+  {current&&!editing&&<ImmersivePlayer clipItem={playable(current)?current:null} onClipSaved={clip=>{
+   if(clip.replaced){
+    setOverrides(o=>({...o,[key(current)]:{...o[key(current)],...clip}}));
+    setNotice(clip.warning||'已替换原视频');
+   }
+   feed.reload();
+  }} title={`${current.name||'媒体'} · ${current.kind==='highlight'?'高光':'录像'}`} onClose={()=>setSelected(null)} className="library-player-dialog">
    <p className="library-player-details">{current.title||current.filename} · {when(current.started_at||current.created_at)} · {hours(current.duration_seconds)} · {size(current.bytes)}</p>
-   {playable(current)?<BrowseVideo hasPrevious={index>0} hasNext={index>=0&&index<queue.length-1} onPrevious={()=>setSelected(queue[index-1])} onNext={()=>setSelected(queue[index+1])} disabled={busy||!!deleting} videoRef={player} autoPlay src={fileUrl(current)} onError={()=>setError('视频暂不可播放，请检查归档文件。')}/>:<p className="empty">{current.status} · 暂无可播放视频</p>}
+   {playable(current)?<BrowseVideo hasPrevious={index>0} hasNext={index>=0&&index<queue.length-1} onPrevious={()=>setSelected(queue[index-1])} onNext={()=>setSelected(queue[index+1])} disabled={busy||!!deleting} videoRef={player} autoPlay src={fileUrl(current)+'?v='+encodeURIComponent(current.filename)} onError={()=>setError('视频暂不可播放，请检查归档文件。')}/>:<p className="empty">{current.status} · 暂无可播放视频</p>}
    <div className="library-player-controls"><button disabled={index<=0||busy} onClick={()=>setSelected(queue[index-1])}>上一条</button><span>本组 {index+1} / {queue.length}</span><button disabled={index>=queue.length-1||busy} onClick={()=>setSelected(queue[index+1])}>下一条</button><button aria-pressed={current.favorite} disabled={busy} onClick={()=>mark([current],{favorite:!current.favorite})}>{current.favorite?'♥ 已收藏':'♡ 收藏'}</button><button disabled={busy} onClick={()=>mark([current],{watched:!current.watched})}>{current.watched?'已看 · 标为未看':'标记已看'}</button><button className="danger-action" disabled={active(current)||current.favorite||busy} onClick={()=>setDeleting([current])}>删除当前</button><button disabled={busy} onClick={()=>setEditing(true)}>查看与整理</button>{playable(current)&&<a href={fileUrl(current)+'?download=1'} download>下载原视频</a>}</div>
    {(error||notice)&&<p role={error?'alert':'status'}>{error||notice}</p>}
   </ImmersivePlayer>}
